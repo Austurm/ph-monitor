@@ -22,6 +22,8 @@
   button.primary:hover { filter:brightness(1.1); }
   [hidden] { display:none !important; }
   .cwrap { position:relative; }
+  .gh { display:inline-flex; align-items:center; gap:6px; color:var(--text); text-decoration:none; background:var(--btn); border:1px solid var(--border); border-radius:8px; padding:7px 12px; font-size:13px; font-weight:600; }
+  .gh:hover { background:var(--btn-hover); }
   #btnPick { display:inline-flex; align-items:center; gap:6px; }
   #btnPick .chev { display:inline-grid; transition:transform .2s; } .cwrap.open #btnPick .chev { transform:rotate(180deg); }
   .cmenu { position:absolute; top:100%; left:0; margin-top:6px; z-index:20; min-width:250px; background:var(--card); border:1px solid var(--border);
@@ -42,6 +44,13 @@
   .pill { font-size:13px; color:var(--muted); display:inline-flex; align-items:center; gap:6px; margin-right:4px; }
   .pill i { width:8px; height:8px; border-radius:50%; background:var(--muted); display:inline-block; }
   main { display:grid; grid-template-columns:320px 1fr; gap:16px; padding:16px 20px; max-width:1300px; margin:0 auto; }
+  /* Phones: title + status on the first row, all buttons share the second row */
+  @media (max-width:600px) {
+    header { gap:6px; }
+    header > button, header > .gh, .cwrap { flex:1 1 auto; }
+    header button, .gh { padding:7px 8px; font-size:13px; justify-content:center; }
+    #btnPick { width:100%; } .ghtxt { display:none; }
+  }
   @media (max-width:800px) { main { grid-template-columns:1fr; padding:12px; } header { padding:10px 12px; } }
   .stack { display:flex; flex-direction:column; gap:16px; min-width:0; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
@@ -117,6 +126,7 @@
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
     </div>
   </div>
+  <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="View the code on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
   <button id="btnConnect" hidden></button>
   <button id="btnWifi" hidden></button>
   <button id="btnDemo">Demo</button>
@@ -513,7 +523,7 @@ async function needData() { if (!data.length) { await notice('No readings yet', 
 $('btnReport').onclick = async () => {
   if (!await needData()) return;
   const { th, hi } = alertLevels();
-  const chartImg = $('chart').toDataURL('image/png');
+  drawChart(th, hi); const chartImg = $('chart').toDataURL('image/png');
 
   const phs = data.map(r => r.ph), n = phs.length;
   const avg = phs.reduce((a, b) => a + b, 0) / n;
@@ -523,7 +533,7 @@ $('btnReport').onclick = async () => {
   const first = data[0].t, last = data[n - 1].t;
   const rowsJson = JSON.stringify(data.map(r => [r.t, r.ph, r.v, r.temp]));
 
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>pH report ${fmtDate(first)}</title><style>
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>pH report ${fmtDate(first)}</title><style>
     :root { --bg:#0d1117; --text:#e6edf3; --muted:#8b949e; --border:#30363d; --row:#21262d; --stripe:#161b22;
       --ok:#3fb950; --warn:#d29922; --bad:#f85149; --ok-bg:rgba(63,185,80,.15); --warn-bg:rgba(210,153,34,.15); --bad-bg:rgba(248,81,73,.15); --btn:#21262d; --accent:#2f81f7; --menu:#1c2128; --hover:#262c36; --ring:rgba(47,129,247,.45); --shadow:0 8px 24px rgba(0,0,0,.45); }
     @media print { :root { --bg:#ffffff; --text:#1f2328; --muted:#656d76; --border:#e1e5ea; --row:#eef1f4; --stripe:#f8f9fb;
@@ -583,6 +593,19 @@ $('btnReport').onclick = async () => {
     .count { font-size:12px; color:var(--muted); margin:0 0 8px; }
     .empty td { text-align:center; color:var(--muted); padding:24px; background:none !important; }
     @media print { .controls { display:none; } }
+    .tscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    /* Phones: stack the header, full-width controls, tighter table that scrolls sideways if needed */
+    @media (max-width:640px) {
+      body { padding:16px 12px; }
+      .tools { position:static; margin-bottom:14px; } .tools .print { width:100%; }
+      h1 { font-size:20px; padding-right:0; } .sub { font-size:13px; margin-bottom:16px; }
+      .stats { gap:8px; margin-bottom:16px; } .stat { padding:10px 12px; } .stat .v { font-size:20px; }
+      .tablebar { flex-direction:column; align-items:stretch; }
+      .controls { display:grid; grid-template-columns:1fr auto; } .controls .ctl:first-child { grid-column:1 / -1; }
+      .ctl { justify-content:space-between; } .ctl .dd { flex:1; max-width:none; }
+      #filter, #sortKey { width:auto; } .dd-menu { min-width:100%; }
+      table { font-size:12px; } th, td { padding:6px 3px; white-space:nowrap; } th { font-size:10px; }
+    }
     ${cursorCSS()}${TIP_CSS}
     @media print { .tools { display:none; } body { padding:0; } tr { break-inside:avoid; } }
   </style></head><body>
@@ -609,8 +632,8 @@ $('btnReport').onclick = async () => {
       </div>
     </div>
     <p class="count" id="count"></p>
-    <table><thead><tr><th data-col="0">Date</th><th data-col="0">Time</th><th class="num" data-col="1">pH</th><th>Status</th><th class="num" data-col="2">Voltage (V)</th><th class="num" data-col="3">Temp (°C)</th></tr></thead>
-    <tbody id="rows"></tbody></table>
+    <div class="tscroll"><table><thead><tr><th data-col="0">Date</th><th data-col="0">Time</th><th class="num" data-col="1">pH</th><th>Status</th><th class="num" data-col="2">Voltage (V)</th><th class="num" data-col="3">Temp (°C)</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
     <script>
       { // ----- Table: sort + status filter (own block so names don't clash) -----
       const TH = ${th}, HI = ${hi};
