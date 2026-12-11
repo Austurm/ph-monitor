@@ -4,7 +4,7 @@ A pH logger for river water, built with an **ESP32** and a **PH-4502C** pH senso
 
 **Open the app:** https://austurm.github.io/ph-monitor/
 
-Made for a 2026 school research project on river pH and dragonfly (Odonata) diversity near a concrete plant.
+Made for a 2026 school research project on river pH and dragonfly diversity near a concrete plant.
 
 ## Features
 
@@ -20,6 +20,7 @@ Made for a 2026 school research project on river pH and dragonfly (Odonata) dive
 
 | Where | How |
 |---|---|
+| First time (new ESP32) | Plug it in by USB, open the app in Chrome or Edge, then **Connect → Install firmware**. Only needed once. |
 | Lab / at home | Plug the ESP32 into a laptop by USB, open the app in Chrome or Edge, then **Connect → USB cable** |
 | In the field | Join the WiFi network **pH-Monitor** (password `phmonitor`) and open **http://192.168.4.1** |
 

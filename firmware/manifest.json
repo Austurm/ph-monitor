@@ -1,0 +1,8 @@
+{
+  "name": "Freshwater pH Monitor",
+  "version": "1.0",
+  "new_install_prompt_erase": false,
+  "builds": [
+    { "chipFamily": "ESP32", "parts": [ { "path": "ph-monitor.bin", "offset": 0 } ] }
+  ]
+}

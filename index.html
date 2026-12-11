@@ -11,6 +11,13 @@
     --ok:#3fb950; --warn:#d29922; --bad:#f85149; --line:#58a6ff;
     --grid:#262d36; --band:rgba(63,185,80,.10);
   }
+  /* dark theme for the ESP Web Tools install dialog; page styles beat its :host defaults */
+  ewt-install-dialog {
+    --md-sys-color-surface:#161b22; --md-sys-color-surface-container:#161b22; --md-sys-color-surface-container-high:#161b22;
+    --md-sys-color-surface-container-highest:#21262d; --md-sys-color-on-surface:#e6edf3; --md-sys-color-on-surface-variant:#8b949e;
+    --md-sys-color-primary:#2f81f7; --md-sys-color-on-primary:#fff; --md-sys-color-outline:#30363d; --md-sys-color-outline-variant:#262d36;
+    --md-sys-color-secondary-container:#21262d; --md-sys-color-on-secondary-container:#e6edf3; --text-color:#e6edf3;
+  }
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); transition:background .2s, color .2s; }
   header { display:flex; align-items:center; gap:8px; padding:12px 20px; border-bottom:1px solid var(--border); background:var(--card); flex-wrap:wrap; position:sticky; top:0; z-index:5; }
@@ -39,7 +46,7 @@
   @keyframes cmOut { to { opacity:0; transform:translateY(-6px) scaleY(.92); } }
   .cmenu button { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:0; padding:8px 10px; border-radius:6px; color:var(--text); }
   .cmenu button:hover { background:var(--btn-hover); }
-  .cmenu b { display:block; font-weight:600; } .cmenu small { color:var(--muted); font-size:12px; }
+  .cmenu b { display:block; font-weight:600; } .cmenu small { color:var(--muted); font-size:12px; } .cmenu [data-icon] { flex:none; width:20px; display:grid; place-items:center; }
   #btnReport { background:#238636; border-color:#238636; color:#fff; }
   #btnClear { background:#da3633; border-color:#da3633; color:#fff; }
   #btnReport:hover, #btnClear:hover { filter:brightness(1.1); }
@@ -67,7 +74,7 @@
   .updated { font-size:12px; color:var(--muted); font-weight:400; text-transform:none; letter-spacing:0; }
   .scale { position:relative; height:10px; border-radius:5px; margin:18px 0 4px;
            background:linear-gradient(90deg,#e5484d 0%,#f76b15 21%,#ffc53d 36%,#46a758 50%,#12a594 61%,#0090ff 78%,#6e56cf 100%); }
-  .scale .safe { position:absolute; top:-4px; bottom:-4px; left:calc(6.5/14*100%); width:calc(2/14*100%); border:2px solid var(--text); border-radius:4px; opacity:.35; }
+  .scale .safe { position:absolute; top:-4px; bottom:-4px; left:calc(6.5/14*100%); width:calc(1/14*100%); border:2px solid var(--text); border-radius:4px; opacity:.35; }
   .scale .marker { position:absolute; top:-5px; width:4px; height:20px; margin-left:-2px; background:var(--text); border-radius:2px; transition:left .4s; display:none; }
   .scale-labels { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
   .row { display:flex; justify-content:space-between; align-items:center; padding:6px 0; font-size:14px; border-bottom:1px solid var(--border); }
@@ -133,6 +140,8 @@
     <div class="cmenu" id="cmenu" role="menu" hidden>
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
+      <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>One-time setup for a new ESP32</small></span></button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="View the code on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -150,7 +159,7 @@
       <div class="label">Current pH</div>
       <div class="big" id="ph">--</div>
       <div class="status" id="status"><small>Waiting for data</small></div>
-      <div class="scale"><div class="safe" data-tip="Safe range for freshwater life: pH 6.5–8.5"></div><div class="marker" id="marker"></div></div>
+      <div class="scale"><div class="safe" data-tip="Safe range: pH 6.5–7.5" data-tip-below></div><div class="marker" id="marker"></div></div>
     </div>
     <div class="card">
       <div class="row"><span>Probe voltage</span><span id="volt">--</span></div>
@@ -222,8 +231,8 @@ function initTips() {
       tip.textContent = cur.dataset.tip;
       const r = cur.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
       const x = Math.max(8, Math.min(innerWidth - tw - 8, r.left + r.width / 2 - tw / 2));
-      let y = r.top - th - 9, below = false;
-      if (y < 8) { y = r.bottom + 9; below = true; }
+      let y = r.top - th - 9, below = cur.hasAttribute('data-tip-below');
+      if (below || y < 8) { y = r.bottom + 9; below = true; }
       tip.style.left = x + 'px'; tip.style.top = y + 'px';
       tip.style.setProperty('--ax', (r.left + r.width / 2 - x) + 'px');
       tip.classList.toggle('below', below);
@@ -240,6 +249,7 @@ initTips();
 const ICON_PATHS = {
   drop:  '<path d="M12 3c-3 4-6 7.3-6 11a6 6 0 0 0 12 0c0-3.7-3-7-6-11Z" fill="currentColor"/>',
   usb:   '<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0V7ZM12 17v5"/>',
+  chip:  '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   wifi:  '<path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor" stroke="none"/>',
   lock:  '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   reset: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>',
@@ -423,6 +433,10 @@ function connMenu(o) {
 $('btnPick').onclick = e => { e.stopPropagation(); connMenu(!$('btnPick').parentElement.classList.contains('open')); };
 $('pickUsb').onclick = () => { connMenu(false); $('btnConnect').onclick(); };
 $('pickWifi').onclick = () => { connMenu(false); $('btnWifi').onclick(); };
+// ESP Web Tools flashes firmware/manifest.json from the browser; only works on the https website, not on the ESP32's own page
+if (!window.isSecureContext || !('serial' in navigator)) $('pickFlash').hidden = true;
+else import('https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module').catch(() => { $('pickFlash').hidden = true; });
+$('pickFlash').onclick = () => { connMenu(false); $('flashGo').click(); };
 addEventListener('click', e => { if (!e.target.closest('.cwrap')) connMenu(false); });
 addEventListener('keydown', e => { if (e.key === 'Escape') connMenu(false); });
 
@@ -565,7 +579,7 @@ $('btnReport').onclick = async () => {
   const avg = phs.reduce((a, b) => a + b, 0) / n;
   const count = f => data.filter(f).length;
   const pct = k => (k / n * 100).toFixed(0) + '%';
-  const safe = count(r => r.ph >= 6.5 && r.ph <= 8.5);
+  const safe = count(r => r.ph >= 6.5 && r.ph <= 7.5);
   const first = data[0].t, last = data[n - 1].t;
   const rowsJson = JSON.stringify(data.map(r => [r.t, r.ph, r.v, r.temp]));
 
@@ -681,7 +695,7 @@ $('btnReport').onclick = async () => {
       const fmtD = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
       const fmtT = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
       function status(ph) {
-        if (ph < 6.5 || ph > 8.5) return ['Caution', 'warn'];
+        if (ph < 6.5 || ph > 7.5) return ['Caution', 'warn'];
         return ['Safe', 'ok'];
       }
       const $ = id => document.getElementById(id);
@@ -926,7 +940,7 @@ function render() {
   const phs = data.map(d => d.ph);
   $('minmax').textContent = phs.length ? Math.min(...phs).toFixed(2) + ' / ' + Math.max(...phs).toFixed(2) : '--';
   let color, text;
-  if (last.ph < 6.5 || last.ph > 8.5) { color = 'var(--warn)'; text = 'Outside safe range'; }
+  if (last.ph < 6.5 || last.ph > 7.5) { color = 'var(--warn)'; text = 'Outside safe range'; }
   else { color = 'var(--ok)'; text = 'Safe for freshwater life'; }
   $('ph').style.color = color;
   $('status').innerHTML = `<span style="color:${color}">${text}</span>`;
@@ -947,7 +961,7 @@ function drawChart(th, hi) {
   const L = 40, R = 10, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
   const yMin = 3, yMax = 10, y = p => T + ph * (1 - (p - yMin) / (yMax - yMin));
   // safe band
-  g.fillStyle = css('--band'); g.fillRect(L, y(8.5), pw, y(6.5) - y(8.5));
+  g.fillStyle = css('--band'); g.fillRect(L, y(7.5), pw, y(6.5) - y(7.5));
   // grid
   g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
   for (let p = yMin; p <= yMax; p++) { g.beginPath(); g.moveTo(L, y(p)); g.lineTo(W - R, y(p)); g.stroke(); g.fillText(p, 18, y(p) + 4); }
