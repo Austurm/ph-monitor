@@ -52,8 +52,6 @@
   #btnReport:hover, #btnClear:hover { filter:brightness(1.1); }
   header button { display:inline-flex; align-items:center; gap:6px; }
   .icon { display:block; flex-shrink:0; }
-  .lock-hint .icon { display:inline-block; vertical-align:-3px; margin-right:4px; }
-  #banner .icon { display:inline-block; vertical-align:-3px; margin-right:6px; }
   .pill { font-size:13px; color:var(--muted); display:inline-flex; align-items:center; gap:6px; margin-right:4px; }
   .pill i { width:8px; height:8px; border-radius:50%; background:var(--muted); display:inline-block; }
   main { display:grid; grid-template-columns:320px 1fr; gap:16px; padding:16px 20px; max-width:1300px; margin:0 auto; }
@@ -69,6 +67,7 @@
   .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
   .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:8px; font-weight:600; }
   .big { font-size:68px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+  .big.none { font-size:32px; line-height:68px; color:var(--muted); }
   .status { margin-top:8px; font-weight:600; }
   .chart-head { display:flex; justify-content:space-between; align-items:baseline; }
   .updated { font-size:12px; color:var(--muted); font-weight:400; text-transform:none; letter-spacing:0; }
@@ -82,20 +81,8 @@
   .row span:first-child { color:var(--muted); }
   .row span:last-child { font-variant-numeric:tabular-nums; }
   canvas { width:100%; height:360px; display:block; }
-  .stepper { display:inline-flex; align-items:center; background:var(--input); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
-  .stepper input { width:46px; border:0; background:transparent; color:var(--text); font:inherit; font-weight:600; text-align:center;
-                   font-variant-numeric:tabular-nums; pointer-events:none; user-select:none; outline:none; padding:0; }
-  .step { width:30px; height:30px; padding:0; border:0; border-radius:0; background:transparent; color:var(--muted);
-          display:grid; place-items:center; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
-  .step:hover { background:var(--btn-hover); color:var(--text); }
-  .step:active, .step.held { background:var(--accent); color:#fff; }
-  .step:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  .step.off { opacity:.3; background:transparent !important; color:var(--muted) !important; }
-  .stepper.locked input { color:var(--muted); }
-  .lock-hint { display:none; font-size:12px; color:var(--muted); padding-top:8px; line-height:1.4; }
-  .lock-hint.show { display:block; }
-  details summary { list-style:none; display:flex; justify-content:space-between; }
   details { overflow:hidden; }
+  details summary { list-style:none; display:flex; justify-content:space-between; }
   details summary::after { content:"▸"; color:var(--muted); transition:transform .2s; }
   details[open]:not(.closing) summary::after { transform:rotate(90deg); }
   details summary .label { margin:0; }
@@ -105,6 +92,7 @@
   .seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
   .seg button, .cal .seg button { margin:0; width:auto; border:0; border-radius:0; padding:5px 10px; font-size:13px; }
   .seg button.on { background:var(--accent); color:#fff; }
+  #banner .icon { display:inline-block; vertical-align:-3px; margin-right:6px; }
   #banner.high { background:var(--warn); }
   #banner { display:none; background:var(--bad); color:#fff; padding:10px 20px; font-weight:600; text-align:center; }
   #log { font-family:Consolas, monospace; font-size:12px; color:var(--muted); height:110px; overflow:auto; white-space:pre; }
@@ -157,7 +145,7 @@
   <div class="stack">
     <div class="card">
       <div class="label">Current pH</div>
-      <div class="big" id="ph">--</div>
+      <div class="big none" id="ph">N/A</div>
       <div class="status" id="status"><small>Waiting for data</small></div>
       <div class="scale"><div class="safe" data-tip="Safe range: pH 6.5–7.5" data-tip-below></div><div class="marker" id="marker"></div></div>
     </div>
@@ -166,9 +154,6 @@
       <div class="row"><span>Temperature</span><span id="temp">--</span></div>
       <div class="row"><span>Min / Max</span><span id="minmax">--</span></div>
       <div class="row"><span>Readings</span><span id="count">0</span></div>
-      <div class="row"><span>Alert below pH</span><div class="stepper" data-for="thresh"><button class="step" data-d="-1" aria-label="Lower low alert"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><input id="thresh" value="6.0" readonly tabindex="-1" aria-label="low alert"><button class="step" data-d="1" aria-label="Raise low alert"><svg viewBox="0 0 16 16" width="14" height="14"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>
-      <div class="row"><span>Alert above pH</span><div class="stepper" data-for="threshHi"><button class="step" data-d="-1" aria-label="Lower high alert"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><input id="threshHi" value="9.0" readonly tabindex="-1" aria-label="high alert"><button class="step" data-d="1" aria-label="Raise high alert"><svg viewBox="0 0 16 16" width="14" height="14"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>
-      <div class="lock-hint" id="lockHint"><span data-icon="lock" data-size="14"></span>Alert levels are locked while there are readings, so every reading is judged by the same rule. Press <b>Clear</b> to change them.</div>
     </div>
     <details class="card cal">
       <summary><span class="label">Calibration</span></summary>
@@ -579,12 +564,7 @@ $('btnClear').onclick = async () => {
 const pad = n => String(n).padStart(2, '0');
 const fmtDate = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const fmtTime = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-function alertLevels() { return { th: parseFloat($('thresh').value) || 6.0, hi: parseFloat($('threshHi').value) || 9.0 }; }
-function download(name, content, type) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([content], { type }));
-  a.download = name; a.click();
-}
+function alertLevels() { return { th: ALERT_LO, hi: ALERT_HI }; }
 async function needData() { if (!data.length) { await notice('No readings yet', 'Connect the ESP32 or start the Demo first, then make a report.'); return false; } return true; }
 
 // Report: a styled page with summary, chart and table - print it or save as PDF
@@ -628,6 +608,16 @@ $('btnReport').onclick = async () => {
     .pill { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; }
     .pill.ok { background:var(--ok-bg); } .pill.warn { background:var(--warn-bg); } .pill.bad { background:var(--bad-bg); }
     .tools { position:absolute; top:28px; right:24px; display:flex; gap:8px; }
+    .tools > div { position:relative; }
+    #dlMenu { position:absolute; right:48px; top:0; height:40px; display:flex; gap:6px; align-items:center; pointer-events:none; }
+    /* subtle: fade plus a short 8px nudge toward the left, no bounce */
+    #dlMenu > span { display:flex; gap:6px; opacity:0; visibility:hidden; transform:translateX(8px);
+      transition:opacity .15s ease-out, transform .15s ease-out, visibility 0s .15s; }
+    #dlMenu.open > span { opacity:1; visibility:visible; transform:none; transition:opacity .15s ease-out, transform .15s ease-out; }
+    #dlMenu button { height:34px; padding:0 12px; font-size:13px; font-weight:600; }
+    #dlMenu.open { pointer-events:auto; }
+    #dlMenu [data-f] { color:#fff; border-color:transparent !important; } #dlMenu [data-f]:hover { filter:brightness(1.15); }
+    #dlMenu [data-f] { background:var(--accent); }
     .tools button { border:1px solid var(--border); border-radius:8px; padding:9px 14px; font-size:14px; font-family:inherit; }
     .print { background:var(--accent); border-color:var(--accent) !important; color:#fff; width:40px; height:40px; padding:0 !important; display:grid; place-items:center; }
     .print:hover { filter:brightness(1.1); } .print:disabled { opacity:.6; }
@@ -643,8 +633,8 @@ $('btnReport').onclick = async () => {
     .dd-btn { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; background:var(--btn); color:var(--text);
       border:1px solid var(--border); border-radius:8px; padding:7px 10px; font:inherit; font-size:13px; font-weight:600; transition:border-color .15s; }
     .dd-btn:hover, .dd.open .dd-btn { border-color:var(--accent); }
-    .dd-btn svg { color:var(--muted); transition:transform .2s; flex-shrink:0; }
-    .dd.open .dd-btn svg { transform:rotate(180deg); color:var(--accent); }
+    .dd-btn svg { color:var(--muted); transition:transform .16s ease-out; flex-shrink:0; }   /* same timing as the menu (ddIn) */
+    .dd.open .dd-btn svg { color:var(--accent); }
     .dd-menu { position:absolute; top:100%; left:0; z-index:20; margin-top:6px; width:100%; box-sizing:border-box; background:var(--menu);
       border:1px solid var(--border); border-radius:10px; padding:4px; box-shadow:var(--shadow); transform-origin:top; animation:ddIn .16s ease-out; }
     .dd-menu.out { animation:ddOut .14s ease-in forwards; }
@@ -659,7 +649,7 @@ $('btnReport').onclick = async () => {
     .dd-count { margin-left:auto; padding-left:16px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; font-weight:400; }
     .dir { background:var(--btn); color:var(--text); border:1px solid var(--border); border-radius:8px; width:33px; height:33px; padding:0; display:grid; place-items:center; }
     .dir:hover { border-color:var(--accent); color:var(--accent); }
-    .dir svg { transition:transform .4s cubic-bezier(.34,1.56,.64,1); }
+    .dir svg { transition:transform .16s ease-out; }
     th.sorted { color:var(--accent); }
     .count { font-size:12px; color:var(--muted); margin:0 0 8px; }
     .empty td { text-align:center; color:var(--muted); padding:24px; background:none !important; }
@@ -681,10 +671,11 @@ $('btnReport').onclick = async () => {
     @media print { .tools { display:none; } body { padding:0; } tr { break-inside:avoid; } }
   </style></head><body>
     <div class="tools">
-      <button class="print" id="dl" data-tip="Download PDF" aria-label="Download PDF"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+      <div><button class="print" id="dl" data-tip="Download" aria-label="Download" aria-haspopup="menu"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+        <div id="dlMenu" role="menu"><span><button role="menuitem" data-f="pdf" tabindex="-1">PDF</button><button role="menuitem" data-f="csv" tabindex="-1">CSV</button><button role="menuitem" data-f="json" tabindex="-1">JSON</button></span></div></div>
     </div>
     <h1><span class="drop">${svgIcon('drop', 22)}</span>Freshwater pH Report</h1>
-    <p class="sub">${new Date(first).toLocaleString()} – ${new Date(last).toLocaleString()} · ${n} readings · alert levels ${th} / ${hi}</p>
+    <p class="sub">${new Date(first).toLocaleString()} – ${new Date(last).toLocaleString()} · ${n} readings</p>
     <div class="stats">
       <div class="stat"><div class="k">Average pH</div><div class="v">${avg.toFixed(2)}</div></div>
       <div class="stat"><div class="k">Lowest / highest</div><div class="v">${Math.min(...phs).toFixed(2)} / ${Math.max(...phs).toFixed(2)}</div></div>
@@ -744,7 +735,9 @@ $('btnReport').onclick = async () => {
             '<span>' + it.label + '</span>' +
             (it.count != null ? '<span class="dd-count">' + it.count + '</span>' : '') + '</div>').join('');
         }
+        let spin = 0;   // like the sort-direction arrow: each open/close turns the chevron another half turn the same way
         function open(o) {
+          if (o !== root.classList.contains('open')) { spin += 180; btn.querySelector('svg').style.transform = 'rotate(' + spin + 'deg)'; }
           if (o) { active = items.findIndex(i => i.value === cur); paint(); }
           root.classList.toggle('open', o); btn.setAttribute('aria-expanded', o);
           if (o) { menu.classList.remove('out'); menu.hidden = false; }
@@ -866,15 +859,28 @@ $('btnReport').onclick = async () => {
         add(x + 'trailer\\n<< /Size ' + total + ' /Root 1 0 R >>\\nstartxref\\n' + xref + '\\n%%EOF');
         return new Blob(parts, { type: 'application/pdf' });
       }
-      $('dl').onclick = async () => {
-        $('dl').disabled = true;
-        try {
-          const jpegs = await Promise.all(pdfPages().map(c => new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.92))));
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(buildPdf(jpegs, 595.28, 841.89, 1240, 1754));
-          a.download = document.title.split(' ').join('-') + '.pdf';
-          a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-        } finally { $('dl').disabled = false; }
+      function save(blob, ext) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = document.title.split(' ').join('-') + '.' + ext;
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      }
+      // CSV / JSON hold the readings exactly as filtered and sorted in the table
+      const stamp = r => fmtD(r[0]) + ' ' + fmtT(r[0]);
+      const FORMATS = {
+        pdf: async () => save(buildPdf(await Promise.all(pdfPages().map(c => new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.92)))), 595.28, 841.89, 1240, 1754), 'pdf'),
+        csv: () => save(new Blob(['time,ph,status,voltage_v,temp_c\\n' + shown.map(r => [stamp(r), r[1].toFixed(2), status(r[1])[0], r[2] ?? '', r[3] ?? ''].join(',')).join('\\n') + '\\n'], { type: 'text/csv' }), 'csv'),
+        json: () => save(new Blob([JSON.stringify({ readings: shown.map(r => ({ time: stamp(r), unix_ms: r[0], ph: r[1], status: status(r[1])[0], voltage_v: r[2], temp_c: r[3] })) }, null, 1)], { type: 'application/json' }), 'json'),
+      };
+      const dlMenu = $('dlMenu');
+      const dlOpen = o => { $('dl').classList.toggle('open', o); dlMenu.classList.toggle('open', o); $('dl').setAttribute('aria-expanded', o);
+                            dlMenu.querySelectorAll('button').forEach(b => b.tabIndex = o ? 0 : -1); };
+      $('dl').onclick = e => { e.stopPropagation(); dlOpen(!dlMenu.classList.contains('open')); };
+      document.addEventListener('click', e => { if (!dlMenu.contains(e.target)) dlOpen(false); });
+      dlMenu.onclick = async e => {
+        const it = e.target.closest('[data-f]'); if (!it) return;
+        dlOpen(false); $('dl').disabled = true;
+        try { await FORMATS[it.dataset.f](); } finally { $('dl').disabled = false; }
       };
       }
 
@@ -883,73 +889,32 @@ $('btnReport').onclick = async () => {
 
     <\/script>
   </body></html>`;
-  const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })));
-  if (!w) download(`pH report ${fmtDate(Date.now())}.html`, html, 'text/html');   // popup blocked: save the file instead
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  // shown over the dashboard: a new tab with a made-up file turns into a download prompt in some browsers
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#0d1117;display:flex;flex-direction:column';
+  box.innerHTML = `<div style="display:flex;justify-content:flex-end;padding:12px 24px;border-bottom:1px solid var(--border)"><button>Close report</button></div><iframe src="${url}" style="flex:1;width:100%;border:0"></iframe>`;
+  box.querySelector('button').onclick = () => { box.remove(); URL.revokeObjectURL(url); };
+  document.body.append(box);
 };
-// Alert levels are remembered between visits
-for (const id of ['thresh', 'threshHi']) {
-  const saved = localStorage.getItem('ph_' + id);
-  if (saved) $(id).value = (+saved).toFixed(1);
-}
-// The low alert can go up to 6 and the high alert down to 8,
-// so "Too acidic" / "Too basic" always match the chemistry. They also stay 0.1 apart.
-const LIMITS = { thresh: [0, 6], threshHi: [8, 14] };
-function clampThresh(id, v) {
-  let [lo, top] = LIMITS[id];
-  if (id === 'thresh') top = Math.min(top, +$('threshHi').value - 0.1);
-  else lo = Math.max(lo, +$('thresh').value + 0.1);
-  return Math.min(top, Math.max(lo, v));
-}
-$('thresh').value = Math.min(6, Math.max(0, +$('thresh').value)).toFixed(1);      // fix old saved values
-$('threshHi').value = clampThresh('threshHi', +$('threshHi').value).toFixed(1);
-const alertsLocked = () => data.length > 0;
-// Change an alert level by d
-function bumpThresh(id, d) {
-  if (alertsLocked()) return false;
-  const v = clampThresh(id, +$(id).value + d);
-  $(id).value = v.toFixed(1);
-  localStorage.setItem('ph_' + id, $(id).value);
-  render();
-  return true;
-}
-// Arrow buttons: tap = 0.1 step, hold = repeats and speeds up
-document.querySelectorAll('.stepper .step').forEach(btn => {
-  const id = btn.parentElement.dataset.for, d = +btn.dataset.d * 0.1;
-  let timer = null;
-  const repeat = delay => { if (!bumpThresh(id, d)) return stop(); timer = setTimeout(() => repeat(Math.max(35, delay * 0.85)), delay); };
-  const stop = () => { clearTimeout(timer); timer = null; btn.classList.remove('held'); };
-  btn.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    if (alertsLocked()) return;
-    try { btn.setPointerCapture(e.pointerId); } catch {}
-    btn.classList.add('held');
-    bumpThresh(id, d);
-    timer = setTimeout(() => repeat(160), 400);   // start repeating after holding 0.4 s
-  });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, stop));
-  btn.addEventListener('contextmenu', e => e.preventDefault());   // no long-press menu on phones
-  btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bumpThresh(id, d); } });
-});
+// Alert levels are fixed to the PP No. 22/2021 river standard (pH 6–9)
+const ALERT_LO = 6, ALERT_HI = 9;
+['ph_thresh', 'ph_threshHi'].forEach(k => localStorage.removeItem(k));   // forget old custom levels
 
 function log(s) { const el = $('log'); el.textContent += s + '\n'; if (el.textContent.length > 5000) el.textContent = el.textContent.slice(-4000); el.scrollTop = el.scrollHeight; }
 
 // ---------- Rendering ----------
 function render() {
-  const th = parseFloat($('thresh').value) || 6.0;
-  const hi = parseFloat($('threshHi').value) || 9.0;
+  const th = ALERT_LO, hi = ALERT_HI;
   $('c686').textContent = cal.v686.toFixed(3) + ' V';
   $('c400').textContent = cal.v400.toFixed(3) + ' V';
   $('c918').textContent = cal.v918 != null ? cal.v918.toFixed(3) + ' V' : 'N/A';
   const mv = s => isFinite(s) ? (1 / s * 1000).toFixed(0) : '?';
   $('slope').textContent = mv(slope()) + ' / ' + (cal.v918 != null ? mv(slopeHi()) : 'N/A') + ' mV/pH';
   $('count').textContent = data.length;
-  const locked = alertsLocked();
-  document.querySelectorAll('.stepper').forEach(st => st.classList.toggle('locked', locked));
-  document.querySelectorAll('.stepper .step').forEach(b => { b.classList.toggle('off', locked); b.setAttribute('aria-disabled', locked); b.dataset.tip = locked ? 'Locked while there are readings. Press Clear to change alert levels.' : ''; });
-  $('lockHint').classList.toggle('show', locked);
   const last = (DEVICE && live) ? live : data[data.length - 1];
-  if (!last) { $('ph').textContent = '--'; $('ph').style.color = ''; $('marker').style.display = 'none'; $('status').innerHTML = '<small>Waiting for data</small>'; $('volt').textContent = $('temp').textContent = $('minmax').textContent = '--'; $('updated').textContent = ''; $('banner').style.display = 'none'; drawChart(th, hi); return; }
-  $('ph').textContent = last.ph.toFixed(2);
+  if (!last) { $('ph').textContent = 'N/A'; $('ph').classList.add('none'); $('ph').style.color = ''; $('marker').style.display = 'none'; $('status').innerHTML = '<small>Waiting for data</small>'; $('volt').textContent = $('temp').textContent = $('minmax').textContent = '--'; $('updated').textContent = ''; $('banner').style.display = 'none'; drawChart(th, hi); return; }
+  $('ph').textContent = last.ph.toFixed(2); $('ph').classList.remove('none');
   $('marker').style.display = 'block';
   $('marker').style.left = (Math.max(0, Math.min(14, last.ph)) / 14 * 100) + '%';
   lastT = last.t; showUpdated();
@@ -984,16 +949,13 @@ function drawChart(th, hi) {
   // grid
   g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
   for (let p = yMin; p <= yMax; p++) { g.beginPath(); g.moveTo(L, y(p)); g.lineTo(W - R, y(p)); g.stroke(); g.fillText(p, 18, y(p) + 4); }
-  // threshold
-  g.strokeStyle = css('--bad'); g.setLineDash([5, 4]); g.beginPath(); g.moveTo(L, y(th)); g.lineTo(W - R, y(th)); g.stroke();
-  if (hi <= yMax) { g.strokeStyle = css('--warn'); g.beginPath(); g.moveTo(L, y(hi)); g.lineTo(W - R, y(hi)); g.stroke(); }
-  g.setLineDash([]);
   const every = Math.ceil(data.length / 1500);                     // thin out very long histories, keep the whole time span
   const pts = every > 1 ? data.filter((_, i) => i % every === 0 || i === data.length - 1) : data;
   if (pts.length < 2) return;
-  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, x = t => L + pw * (t - t0) / (t1 - t0 || 1);
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const x = i => L + pw * i / (pts.length - 1);   // readings evenly spaced: time with no readings takes no room
   g.strokeStyle = css('--line'); g.lineWidth = 2; g.beginPath();
-  pts.forEach((d, i) => { const yy = y(Math.max(yMin, Math.min(yMax, d.ph))); i ? g.lineTo(x(d.t), yy) : g.moveTo(x(d.t), yy); });
+  pts.forEach((d, i) => { const yy = y(Math.max(yMin, Math.min(yMax, d.ph))); i ? g.lineTo(x(i), yy) : g.moveTo(x(i), yy); });
   g.stroke();
   g.fillStyle = css('--muted');
   g.fillText(new Date(t0).toLocaleTimeString(), L, H - 6);
