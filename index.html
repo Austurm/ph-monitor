@@ -437,6 +437,23 @@ $('pickWifi').onclick = () => { connMenu(false); $('btnWifi').onclick(); };
 if (!window.isSecureContext || !('serial' in navigator)) $('pickFlash').hidden = true;
 else import('https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module').catch(() => { $('pickFlash').hidden = true; });
 $('pickFlash').onclick = () => { connMenu(false); $('flashGo').click(); };
+// Installer "done" screen: green check instead of 🎉, no Next button, click outside to go to the dashboard
+setInterval(() => {
+  const d = document.querySelector('ewt-install-dialog'), r = d?.shadowRoot;
+  r?.querySelectorAll('ewt-page-message').forEach(m => {
+    if (m.icon !== '🎉') return;
+    const i = document.createElement('span');
+    i.innerHTML = '<svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="#3fb950" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>';
+    m.icon = i.firstChild;
+    const acts = r.querySelector('[slot="actions"]'); if (acts) acts.style.display = 'none';
+    m.style.cssText = 'display:block;text-align:center;padding:16px 0 8px';
+    const dlg = r.querySelector('ew-dialog');
+    if (!dlg.doneClose) dlg.doneClose = dlg.addEventListener('click', e => {
+      const box = dlg.shadowRoot.querySelector('.container');
+      if (r.querySelector('ewt-page-message') && !r.querySelector('[slot="actions"]:not([style*="none"])') && !e.composedPath().includes(box)) d._closeDialog();
+    }) || true;
+  });
+}, 300);
 addEventListener('click', e => { if (!e.target.closest('.cwrap')) connMenu(false); });
 addEventListener('keydown', e => { if (e.key === 'Escape') connMenu(false); });
 
@@ -525,8 +542,9 @@ async function capture(which) {
   if (lastV == null) { notice('No reading yet', 'Connect the ESP32 (or start the Demo) so there is a probe voltage to capture.'); return; }
   const others = ['v686', 'v400', 'v918'].filter(k => k !== which && cal[k] != null).map(k => cal[k]);
   if (others.some(o => Math.abs(lastV - o) < 0.05)) { notice('Reading looks the same', 'This voltage is almost identical to the other calibration point.', 'Check that the probe is in the right buffer, was rinsed with distilled water, and has settled for about a minute, then try again.'); return; }
-  if (which === 'v918' && (lastV - cal.v686) * (cal.v400 - cal.v686) > 0) {
-    notice('That looks acidic, not 9.18', 'This voltage is on the same side of pH 6.86 as the pH 4 buffer.', 'Check the probe is in the 9.18 buffer and capture 6.86 first.'); return;
+  const next = { ...cal, [which]: lastV };   // 9.18 must stay on the other side of 6.86 from pH 4, whichever point is recaptured
+  if (next.v918 != null && (next.v918 - next.v686) * (next.v400 - next.v686) > 0) {
+    notice("Calibration points don't line up", 'The pH 9.18 point would end up on the same side of 6.86 as the pH 4.01 point.', 'Check the probe is in the right buffer. If in doubt, reset calibration and capture 6.86, then 4.01, then 9.18.'); return;
   }
   return saveCal({ [which]: lastV });
 }
@@ -959,7 +977,8 @@ function drawChart(th, hi) {
   const cs = getComputedStyle(document.documentElement), css = n => cs.getPropertyValue(n).trim();
   const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
   const L = 40, R = 10, T = 10, B = 24, pw = W - L - R, ph = H - T - B;
-  const yMin = 3, yMax = 10, y = p => T + ph * (1 - (p - yMin) / (yMax - yMin));
+  const phs = data.map(d => d.ph);   // widen past 3-10 when readings go further (pH 11+ near concrete washout)
+  const yMin = Math.min(3, Math.floor(Math.min(...phs, 3))), yMax = Math.max(10, Math.ceil(Math.max(...phs, 10))), y = p => T + ph * (1 - (p - yMin) / (yMax - yMin));
   // safe band
   g.fillStyle = css('--band'); g.fillRect(L, y(7.5), pw, y(6.5) - y(7.5));
   // grid
