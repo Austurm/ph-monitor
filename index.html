@@ -346,25 +346,15 @@ $('btnWifi').onclick = async () => {
     input: { placeholder: '192.168.1.42', value: localStorage.getItem('ph_wifi') || '' }
   });
   if (!addr) return;
-  addr = addr.replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(addr)) addr = 'http://' + addr;
-  setConn('warn', 'Connecting…');
-  const prev = BASE; BASE = addr;
-  try { await api('/api/now'); }
-  catch {
-    BASE = prev; setConn('', 'Not connected');
-    return showDialog({ title: "Couldn't reach the ESP32", icon: 'error', danger: true,
-      text: ['Nothing answered at ' + addr + '.',
-             'Check the address in the Serial Monitor, that the ESP32 is powered and on WiFi, and that this computer is on the same network. School or public WiFi often blocks devices from talking to each other; a phone hotspot usually works.'] });
-  }
-  localStorage.setItem('ph_wifi', addr.replace(/^http:\/\//i, ''));
-  startWifi(addr);
+  addr = addr.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  localStorage.setItem('ph_wifi', addr);
+  location.href = 'http://' + addr + '/';   // the ESP32 serves this dashboard itself; an https page can't fetch an http address
 };
 async function pollNow() {
   try {
     const n = await api('/api/now');
     live = { t: n.t, ph: n.ph, v: n.v, temp: n.temp };
-    lastV = n.v; cal = { v686: n.v686, v400: n.v400, v918: n.v918 };
+    lastV = n.v; cal = { v686: n.v686, v400: n.v400, v918: n.v918 }; checkCal();
     setConn('ok', 'Live from ESP32 (WiFi)');
     render();
   } catch { setConn('bad', 'Lost connection to ESP32'); }
@@ -385,6 +375,11 @@ function slope() { return (6.86 - 4.01) / (cal.v686 - cal.v400); }              
 function slopeHi() { return cal.v918 != null ? (9.18 - 6.86) / (cal.v918 - cal.v686) : slope(); }
 const basicSide = v => cal.v918 != null && (v - cal.v686) * (cal.v918 - cal.v686) > 0;
 function voltToPh(v) { return 6.86 + (v - cal.v686) * (basicSide(v) ? slopeHi() : slope()); }
+function checkCal() {   // both copies of the maths (here and in the firmware) must hit the buffers exactly
+  const bad = [['v686', 6.86], ['v400', 4.01], ['v918', 9.18]].filter(([k, p]) => cal[k] != null && Math.abs(voltToPh(cal[k]) - p) > 0.01);
+  if (bad.length) console.warn('Calibration check failed for', bad.map(b => b[1]).join(', '));
+  return !bad.length;
+}
 function phToVolt(ph) { return cal.v686 + (ph - 6.86) / (ph > 6.86 ? slopeHi() : slope()); }
 
 // ---------- Incoming data ----------
@@ -404,9 +399,13 @@ function handleLine(line) {
 function addReading(r) {
   data.push(r);
   if (data.length > 20000) data.shift();
-  localStorage.setItem('ph_data', JSON.stringify(data));
+  if (Date.now() - lastSave > 30000) saveData();
   render();
 }
+let lastSave = 0;
+function saveData() { if (!DEVICE) { localStorage.setItem('ph_data', JSON.stringify(data)); lastSave = Date.now(); } }
+addEventListener('pagehide', saveData);
+addEventListener('visibilitychange', () => { if (document.hidden) saveData(); });
 
 // ---------- Connect menu: one button, pick USB or WiFi ----------
 function connMenu(o) {
@@ -421,9 +420,10 @@ $('pickWifi').onclick = () => { connMenu(false); $('btnWifi').onclick(); };
 // ESP Web Tools flashes firmware/manifest.json from the browser; only works on the https website, not on the ESP32's own page
 if (!window.isSecureContext || !('serial' in navigator)) $('pickFlash').hidden = true;
 else import('https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module').catch(() => { $('pickFlash').hidden = true; });
-$('pickFlash').onclick = () => { connMenu(false); $('flashGo').click(); };
+$('pickFlash').onclick = () => { connMenu(false); $('flashGo').click(); if (!doneTimer) doneTimer = setInterval(fixDone, 300); };
+let doneTimer = null;
 // Installer "done" screen: green check instead of 🎉, no Next button, click outside to go to the dashboard
-setInterval(() => {
+function fixDone() {
   const d = document.querySelector('ewt-install-dialog'), r = d?.shadowRoot;
   r?.querySelectorAll('ewt-page-message').forEach(m => {
     if (m.icon !== '🎉') return;
@@ -438,7 +438,7 @@ setInterval(() => {
       if (r.querySelector('ewt-page-message') && !r.querySelector('[slot="actions"]:not([style*="none"])') && !e.composedPath().includes(box)) d._closeDialog();
     }) || true;
   });
-}, 300);
+}
 addEventListener('click', e => { if (!e.target.closest('.cwrap')) connMenu(false); });
 addEventListener('keydown', e => { if (e.key === 'Escape') connMenu(false); });
 
@@ -541,7 +541,7 @@ async function saveCal(change) {
     if (!r.ok) notice("ESP32 refused that calibration", 'The points are too close together or on the wrong side of 6.86. Recapture them in order: 6.86, then 4, then 9.18.');
     return pollNow();
   }
-  Object.assign(cal, change); localStorage.setItem('ph_cal', JSON.stringify(cal)); render();
+  Object.assign(cal, change); checkCal(); localStorage.setItem('ph_cal', JSON.stringify(cal)); render();
 }
 $('cap686').onclick = () => capture('v686');
 $('cap400').onclick = () => capture('v400');
