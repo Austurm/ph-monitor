@@ -2,7 +2,7 @@
 
 A pH logger for river water, built with an **ESP32** and a **PH-4502C** pH sensor, with a web dashboard that runs on a laptop or phone.
 
-**Open the app:** https://austurm.github.io/ph-monitor/
+**[Open the dashboard](https://austurm.github.io/ph-monitor/)** in Chrome or Edge. Nothing to install on your computer.
 
 Made for a 2026 school research project on river pH and dragonfly diversity near a concrete plant.
 
@@ -26,15 +26,23 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 | Lab / at home | Plug the ESP32 into a laptop by USB-C, open the app in Chrome or Edge, then **Connect → USB cable** |
 | In the field | Join the WiFi network **pH-Monitor** (password `phmonitor`) and open **http://192.168.4.1**, or use **Connect → WiFi** in the app |
 
-## Hardware
+## Wiring
 
-| Part | Connection |
-|---|---|
-| PH-4502C V+ / G | ESP32 5V (VIN) / GND |
-| PH-4502C Po | GPIO 34 through a 10 kΩ / 20 kΩ voltage divider |
-| DS18B20 data | GPIO 4, with a 4.7 kΩ pull-up to 3.3 V (built into DS18B20 adapter kits) |
+![Wiring schematic: the PH-4502C pH board, the ESP32 DevKit V1 and the DS18B20 temperature probe. V+ goes to VIN (5 V). Po reaches GPIO34 through a 10 kΩ and 20 kΩ voltage divider. The DS18B20 takes 3.3 V, its data line goes to GPIO4 with a 4.7 kΩ pull-up, and every ground is shared.](docs/wiring.webp)
 
-Calibrate with all three buffers before each field trip. A healthy probe gives about 55–60 mV per pH unit.
+| Part | Pin | ESP32 |
+|---|---|---|
+| PH-4502C | V+ / G | VIN (5 V) / GND |
+| PH-4502C | Po | GPIO34, through a 10 kΩ (to Po) and 20 kΩ (to GND) divider |
+| DS18B20 | VDD (red) / GND (black) | 3V3 / GND |
+| DS18B20 | DQ (yellow) | GPIO4, with a 4.7 kΩ pull-up to 3.3 V (built into DS18B20 adapter kits) |
+
+The divider passes ⅔ of the pH board's output to GPIO34, so keep Po below 4.65 V. Check your probe's wire colours against its seller's pinout.
+
+## Before field day
+
+- Calibrate with all three buffers. A healthy probe gives about 55–60 mV per pH unit.
+- Make a report before re-installing the firmware: installing wipes the readings saved on the ESP32.
 
 ## Authors
 
