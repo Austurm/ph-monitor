@@ -8,12 +8,14 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 
 ## Features
 
-- **Live pH chart** with the readings from the whole session
+- **Live pH chart** with timeframes (15m, 1h, 6h, 24h, all), scroll-to-zoom, drag to pan, and a crosshair that shows the exact pH and time of any reading
+- **Current pH** with an indicator-colour swatch and a 0–14 indicator strip
 - **Three-point calibration** with pH 4.01, 6.86 and 9.18 buffers (separate acid and basic slopes)
 - **Water temperature** from a DS18B20 sensor
-- **Alerts** when pH goes below 6 or above 9 (Indonesian standard PP No. 22/2021)
-- **Report** with summary stats, chart and a sortable table, downloadable as a PDF
+- **Fixed alert levels** at pH 6 and 9 (Indonesian standard PP No. 22/2021), drawn as dashed lines on the chart and counted in the report
+- **Report** with summary stats, the full chart and a sortable, filterable table, downloadable as PDF, CSV or JSON
 - **Works offline in the field:** the ESP32 makes its own WiFi hotspot, so a phone can connect without internet
+- **Keeps the last 24 hours** of readings on the ESP32, even if the power bank runs out
 - **Demo mode** to try the dashboard without any hardware
 
 ## How to connect
@@ -21,8 +23,8 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 | Where | How |
 |---|---|
 | First time (new ESP32) | Plug it in by USB, open the app in Chrome or Edge, then **Connect → Install firmware**. Only needed once. |
-| Lab / at home | Plug the ESP32 into a laptop by USB, open the app in Chrome or Edge, then **Connect → USB cable** |
-| In the field | Join the WiFi network **pH-Monitor** (password `phmonitor`) and open **http://192.168.4.1** |
+| Lab / at home | Plug the ESP32 into a laptop by USB-C, open the app in Chrome or Edge, then **Connect → USB cable** |
+| In the field | Join the WiFi network **pH-Monitor** (password `phmonitor`) and open **http://192.168.4.1**, or use **Connect → WiFi** in the app |
 
 ## Hardware
 
@@ -30,7 +32,7 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 |---|---|
 | PH-4502C V+ / G | ESP32 5V (VIN) / GND |
 | PH-4502C Po | GPIO 34 through a 10 kΩ / 20 kΩ voltage divider |
-| DS18B20 data | GPIO 4, with a 4.7 kΩ pull-up resistor |
+| DS18B20 data | GPIO 4, with a 4.7 kΩ pull-up to 3.3 V (built into DS18B20 adapter kits) |
 
 Calibrate with all three buffers before each field trip. A healthy probe gives about 55–60 mV per pH unit.
 
