@@ -9,7 +9,7 @@
      colour only where it means something (the indicator strip, the chart, status) */
   :root {
     --bg:#111315; --card:#17191c; --raised:#1e2125; --border:rgba(232,236,240,.08); --border-strong:rgba(232,236,240,.14);
-    --text:#e8eaed; --text-2:#a7adb4; --muted:#737a82;
+    --text:#e8eaed; --text-2:#a7adb4; --muted:#838a92;
     --btn:#1e2125; --btn-hover:#262a2f; --accent:#4fb0a0; --accent-ink:#0d1f1c; --input:#111315;
     --ok:#62b27e; --warn:#d7a24c; --bad:#e3685e; --line:#4fb0a0;
     --grid:rgba(232,236,240,.06); --band:rgba(98,178,126,.09);
@@ -41,17 +41,17 @@
   button { font:500 13px/1 inherit; font-family:inherit; color:var(--text); background:var(--btn); border:1px solid var(--border);
            height:32px; padding:0 12px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; gap:8px;
            transition:background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease); }
-  button:hover { background:var(--btn-hover); border-color:var(--border-strong); }
+@media (hover:hover) { button:hover { background:var(--btn-hover); border-color:var(--border-strong); } }
   button:active { transform:scale(.98); }
   button:focus-visible, a:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   button.primary { background:var(--text); color:#121416; border-color:transparent; }
-  button.primary:hover { background:#fff; }
+@media (hover:hover) { button.primary:hover { background:#fff; } }
   #btnClear { color:var(--text-2); background:transparent; border-color:transparent; }
-  #btnClear:hover { color:var(--bad); background:rgba(227,104,94,.08); }
+@media (hover:hover) { #btnClear:hover { color:var(--bad); background:rgba(227,104,94,.08); } }
   .sep { width:1px; height:20px; background:var(--border); margin:0 4px; }
   .gh { display:inline-grid; place-items:center; width:32px; height:32px; border-radius:8px; color:var(--text-2); text-decoration:none;
         transition:color .15s var(--ease), background-color .15s var(--ease); }
-  .gh:hover { color:var(--text); background:var(--btn-hover); }
+@media (hover:hover) { .gh:hover { color:var(--text); background:var(--btn-hover); } }
   .ghtxt { display:none; }
 
   /* connect menu */
@@ -63,7 +63,7 @@
   @keyframes cmIn { from { opacity:0; transform:translateY(-4px); } }
   @keyframes cmOut { to { opacity:0; transform:translateY(-4px); } }
   .cmenu button { width:100%; height:auto; justify-content:flex-start; text-align:left; background:none; border:0; padding:8px 12px; border-radius:8px; gap:12px; line-height:1.35; }
-  .cmenu button:hover { background:var(--raised); }
+@media (hover:hover) { .cmenu button:hover { background:var(--raised); } }
   .cmenu b { display:block; font-weight:500; color:var(--text); } .cmenu small { font-size:12px; color:var(--muted); }
   .cmenu [data-icon] { flex:none; width:20px; display:grid; place-items:center; color:var(--text-2); }
 
@@ -88,7 +88,6 @@
   .scale { position:relative; height:12px; border-radius:6px; margin:24px 0 8px;
            background:linear-gradient(90deg,#d83a34 0%,#e8592d 14%,#f08c2e 28%,#f2c43a 40%,#9cc44a 50%,#3fa45a 57%,#2a9c8f 66%,#2f78c4 80%,#4a4fb0 92%,#5b3a9c 100%);
            box-shadow:inset 0 0 0 1px rgba(0,0,0,.25); }
-  .scale .safe { position:absolute; top:-4px; bottom:-4px; left:calc(6.5/14*100%); width:calc(1/14*100%); border:1.5px solid rgba(255,255,255,.7); border-radius:4px; }
   /* full-width track slid with transform (not left); the needle is its ::before */
   .scale { overflow-x:clip; overflow-clip-margin:4px; }   /* the sliding track must not widen the page */
   .scale .marker { position:absolute; inset:-6px 0; pointer-events:none; transition:transform .4s var(--ease); display:none; }
@@ -103,9 +102,11 @@
   #chart { cursor:crosshair; touch-action:pan-y; } #chart.drag { cursor:grabbing; }
   .tf { display:inline-flex; gap:2px; padding:2px; border-radius:8px; background:var(--raised); border:1px solid var(--border); }
   .tf button { height:24px; padding:0 10px; border:0; border-radius:6px; background:transparent; color:var(--text-2); font:500 12px system-ui, "Segoe UI", sans-serif; cursor:pointer; transition:background-color .15s, color .15s; }
-  .tf button:hover { color:var(--text); } .tf button.on { background:var(--btn-hover); color:var(--text); }
+@media (hover:hover) { .tf button:hover { color:var(--text); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; } } .tf button.on { background:var(--btn-hover); color:var(--text); }
   .zoomhint { display:flex; justify-content:space-between; align-items:center; min-height:24px; margin:4px 0; font-size:12px; color:var(--muted); }
-  .zoomhint button { height:24px; padding:0 10px; font-size:12px; }
+  .zoomhint button { height:24px; min-width:24px; padding:0 10px; font-size:12px; } .zbtns { display:flex; gap:4px; margin-inline-start:auto; }
+  @media (hover:none) { .zh-text { display:none; } }
 
   /* collapsible cards */
   details { overflow:hidden; }
@@ -143,14 +144,14 @@
   .modal.danger h3 .ico { color:var(--bad); }
   .modal p { margin:0 0 8px; color:var(--text-2); font-size:14px; line-height:1.55; }
   .modal .field { width:100%; margin-top:12px; background:var(--input); color:var(--text); border:1px solid var(--border-strong);
-                  border-radius:8px; height:40px; padding:0 12px; font:400 14px var(--mono); outline:none; }
+                  border-radius:8px; height:40px; padding:0 12px; font:400 16px var(--mono); outline:none; }
   .modal .field:focus { border-color:var(--accent); }
   .modal .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
   .modal .actions button { min-width:88px; height:36px; }
   .modal .ok { background:var(--text); color:#121416; border-color:transparent; }
-  .modal .ok:hover { background:#fff; }
+@media (hover:hover) { .modal .ok:hover { background:#fff; } }
   .modal.danger .ok { background:var(--bad); color:#fff; }
-  .modal.danger .ok:hover { background:#ec7a70; }
+@media (hover:hover) { .modal.danger .ok:hover { background:#ec7a70; } }
   @keyframes fadeIn { from { opacity:0; } }
   @keyframes popIn { from { opacity:0; transform:translateY(6px); } }
 </style>
@@ -158,7 +159,7 @@
 <body>
 <header>
   <h1><span class="drop" data-icon="drop" data-size="18"></span>Freshwater pH Monitor</h1>
-  <span id="conn" class="pill"><i></i>Not connected</span>
+  <span id="conn" class="pill" role="status"><i></i>Not connected</span>
   <button id="btnConnect" hidden></button>
   <button id="btnWifi" hidden></button>
   <button id="btnDemo">Demo</button>
@@ -182,8 +183,8 @@
     <div class="card">
       <div class="label cur">Current pH<span class="chip" id="chip" data-tip="Indicator colour for this pH"></span></div>
       <div class="big none" id="ph">N/A</div>
-      <div class="status" id="status">Waiting for data</div>
-      <div class="scale"><div class="safe" data-tip="Safe range: pH 6.5–7.5" data-tip-below></div><div class="marker" id="marker"></div></div>
+      <div class="status" id="status" aria-live="polite">Waiting for data</div>
+      <div class="scale"><div class="marker" id="marker"></div></div>
       <div class="ticks"><span>0</span><span>7</span><span>14</span></div>
     </div>
     <div class="card">
@@ -208,9 +209,9 @@
   <div class="stack">
     <div class="card">
       <div class="label chart-head"><span>pH over time <span class="updated" id="updated"></span></span>
-        <span class="tf" id="tf" role="group" aria-label="Timeframe"><button data-m="15">15m</button><button data-m="60">1h</button><button data-m="360">6h</button><button data-m="1440">24h</button><button data-m="0" class="on">All</button></span></div>
-      <div class="zoomhint">Scroll to zoom, drag to pan <button id="zoomReset" hidden>Reset zoom</button></div>
-      <canvas id="chart"></canvas>
+        <span class="tf" id="tf" role="group" aria-label="Timeframe"><button data-m="15" aria-pressed="false">15m</button><button data-m="60" aria-pressed="false">1h</button><button data-m="360" aria-pressed="false">6h</button><button data-m="1440" aria-pressed="false">24h</button><button data-m="0" class="on" aria-pressed="true">All</button></span></div>
+      <div class="zoomhint"><span class="zh-text">Scroll to zoom, drag to pan</span><span class="zbtns"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset" hidden>Reset zoom</button></span></div>
+      <canvas id="chart" role="img" aria-label="pH chart, no readings yet"></canvas>
     </div>
     <details class="card">
       <summary><span class="label">Serial log</span></summary>
@@ -286,10 +287,13 @@ function svgIcon(name, size = 16) {
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = svgIcon(el.dataset.icon, +el.dataset.size || 16));
 
 // ---------- State ----------
-const data = JSON.parse(localStorage.getItem('ph_data') || '[]');   // {t, ph, v, temp}
+// a damaged save (e.g. cut off by a full disk) must not stop the app loading
+function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
+const loadData = () => { const v = loadJSON('ph_data', []); return Array.isArray(v) ? v.filter(r => r && isFinite(r.t) && isFinite(r.ph)) : []; };
+const data = loadData();   // {t, ph, v, temp}
 const CAL_DEFAULT = { v686: 2.50, v400: 3.05, v918: null };   // typical PH-4502C values; 9.18 unset
 const calOk = c => c && isFinite(c.v686) && isFinite(c.v400) && Math.abs(c.v686 - c.v400) >= 0.05;
-let cal = JSON.parse(localStorage.getItem('ph_cal') || 'null');
+let cal = loadJSON('ph_cal', null);
 if (!calOk(cal)) cal = { ...CAL_DEFAULT };
 cal = { ...CAL_DEFAULT, ...cal };   // older saves have no 9.18 / buffer value
 let lastV = null, port = null, reader = null, demoTimer = null;
@@ -360,8 +364,8 @@ async function startWifi(base) {
 function stopWifi() {
   wifiTimers.forEach(clearInterval); wifiTimers = [];
   DEVICE = false; BASE = ''; live = null; lastV = null;
-  data.length = 0; JSON.parse(localStorage.getItem('ph_data') || '[]').forEach(r => data.push(r));   // back to this browser's readings
-  cal = JSON.parse(localStorage.getItem('ph_cal') || 'null'); if (!calOk(cal)) cal = { ...CAL_DEFAULT }; cal = { ...CAL_DEFAULT, ...cal };
+  data.length = 0; loadData().forEach(r => data.push(r));   // back to this browser's readings
+  cal = loadJSON('ph_cal', null); if (!calOk(cal)) cal = { ...CAL_DEFAULT }; cal = { ...CAL_DEFAULT, ...cal };
   $('btnPick').style.display = $('btnDemo').style.display = '';
   $('btnWifi').hidden = true;
   setConn('', 'Not connected');
@@ -384,6 +388,7 @@ $('btnWifi').onclick = async () => {
 async function pollNow() {
   try {
     const n = await api('/api/now');
+    if (n.t < 1.6e12) fetch(BASE + '/api/time?t=' + Date.now(), { method: 'POST' }).catch(() => {});   // ESP32 restarted: clock back at 1970
     live = { t: n.t, ph: n.ph, v: n.v, temp: n.temp };
     lastV = n.v; cal = { v686: n.v686, v400: n.v400, v918: n.v918 }; checkCal();
     setConn('ok', 'Live from ESP32 (WiFi)');
@@ -434,7 +439,7 @@ function addReading(r) {
   render();
 }
 let lastSave = 0;
-function saveData() { if (!DEVICE) { localStorage.setItem('ph_data', JSON.stringify(data)); lastSave = Date.now(); } }
+function saveData() { if (!DEVICE && !demoTimer) { localStorage.setItem('ph_data', JSON.stringify(data)); lastSave = Date.now(); } }
 addEventListener('pagehide', saveData);
 addEventListener('visibilitychange', () => { if (document.hidden) saveData(); });
 
@@ -509,7 +514,7 @@ $('btnConnect').onclick = async () => {
         text: ['Another program is probably using it. Close the Arduino IDE Serial Monitor (or the whole Arduino IDE), then try again.',
                'Unplugging and replugging the USB cable can also help.'] });
     }
-    setConn('ok', 'Connected (USB)');
+    setConn('ok', 'Connected (USB)'); sendCalUsb();   // the board gets this browser's calibration
     const decoder = new TextDecoderStream();
     port.readable.pipeTo(decoder.writable);
     reader = decoder.readable.getReader();
@@ -541,7 +546,8 @@ function nextDemoPh() {
   if (Math.random() < 0.06) demoPh += (Math.random() < 0.6 ? -1 : 1) * (0.5 + Math.random());  // spike
   return Math.max(4, Math.min(9.5, demoPh));
 }
-function stopDemo() { clearInterval(demoTimer); demoTimer = null; $('btnDemo').textContent = 'Demo'; if (!port) setConn('', 'Not connected'); }
+function stopDemo() { if (demoTimer) { data.length = 0; loadData().forEach(r => data.push(r)); render(); }   // fake readings are never kept
+  clearInterval(demoTimer); demoTimer = null; $('btnDemo').textContent = 'Demo'; if (!port) setConn('', 'Not connected'); }
 $('btnDemo').onclick = () => {
   if (demoTimer) return stopDemo();
   $('btnDemo').textContent = 'Stop demo';
@@ -564,6 +570,12 @@ async function capture(which) {
   }
   return saveCal({ [which]: lastV });
 }
+// USB: the firmware applies "CAL=v686,v400,v918" so the ESP32's own readings and hotspot use the same calibration
+async function sendCalUsb() {
+  if (!port?.writable) return;
+  const w = port.writable.getWriter();
+  try { await w.write(new TextEncoder().encode(`CAL=${cal.v686},${cal.v400},${cal.v918 ?? ''}\n`)); } catch {} finally { w.releaseLock(); }
+}
 // Saves calibration changes on the ESP32 (WiFi) or in this browser
 async function saveCal(change) {
   if (DEVICE) {
@@ -572,7 +584,7 @@ async function saveCal(change) {
     if (!r.ok) notice("ESP32 refused that calibration", 'The points are too close together or on the wrong side of 6.86. Recapture them in order: 6.86, then 4, then 9.18.');
     return pollNow();
   }
-  Object.assign(cal, change); checkCal(); localStorage.setItem('ph_cal', JSON.stringify(cal)); render();
+  Object.assign(cal, change); checkCal(); localStorage.setItem('ph_cal', JSON.stringify(cal)); sendCalUsb(); render();
 }
 $('cap686').onclick = () => capture('v686');
 $('cap400').onclick = () => capture('v400');
@@ -581,7 +593,7 @@ $('calReset').onclick = async () => {
   if (!await showDialog({ title: 'Reset calibration?', icon: 'reset', danger: true, ok: 'Reset', cancel: 'Cancel',
     text: ['Your captured buffer readings will be replaced with typical default values.', "You'll need to redo the buffers (6.86, 4 and 9.18) for accurate readings."] })) return;
   if (DEVICE) { await fetch(BASE + '/api/cal?reset=1', { method: 'POST' }); return pollNow(); }
-  cal = { ...CAL_DEFAULT }; localStorage.removeItem('ph_cal'); render();
+  cal = { ...CAL_DEFAULT }; localStorage.removeItem('ph_cal'); sendCalUsb(); render();
 };
 
 // ---------- Buttons ----------
@@ -602,18 +614,19 @@ async function needData() { if (!data.length) { await notice('No readings yet', 
 $('btnReport').onclick = async () => {
   if (!await needData()) return;
   const { th, hi } = alertLevels();
-  hoverX = null; drawChart(th, hi, data); const chartImg = $('chart').toDataURL('image/png'); redraw();   // the report always shows every reading
+  hoverX = null; const cv = $('chart'); cv.style.width = '1200px'; cv.style.height = '420px';   // fixed size so the report looks the same from a phone
+  drawChart(th, hi, data); const chartImg = cv.toDataURL('image/png'); cv.style.width = cv.style.height = ''; redraw();   // the report always shows every reading
 
   const phs = data.map(r => r.ph), n = phs.length;
   const avg = phs.reduce((a, b) => a + b, 0) / n;
   const count = f => data.filter(f).length;
   const pct = k => (k / n * 100).toFixed(0) + '%';
-  const safe = count(r => r.ph >= 6.5 && r.ph <= 7.5);
+  const safe = count(r => r.ph >= th && r.ph <= hi);
   const first = data[0].t, last = data[n - 1].t;
   const rowsJson = JSON.stringify(data.map(r => [r.t, r.ph, r.v, r.temp]));
 
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>pH report ${fmtDate(first)}</title><style>
-    :root { --bg:#111315; --card:#17191c; --text:#e8eaed; --text-2:#a7adb4; --muted:#737a82; --border:rgba(232,236,240,.08); --row:rgba(232,236,240,.06); --stripe:transparent;
+    :root { --bg:#111315; --card:#17191c; --text:#e8eaed; --text-2:#a7adb4; --muted:#838a92; --border:rgba(232,236,240,.08); --row:rgba(232,236,240,.06); --stripe:transparent;
       --ok:#62b27e; --warn:#d7a24c; --bad:#e3685e; --btn:#1e2125; --accent:#4fb0a0; --menu:#17191c; --hover:#1e2125; --ring:rgba(79,176,160,.5); --shadow:0 12px 32px rgba(0,0,0,.45); }
     @media print { :root { --bg:#ffffff; --text:#1f2328; --muted:#656d76; --border:#e1e5ea; --row:#eef1f4; --stripe:#f8f9fb;
       --card:#ffffff; --text-2:#57606a; --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; --btn:#eef1f4; --accent:#1f7a6c; --menu:#ffffff; --hover:#f1f3f5; --ring:rgba(9,105,218,.35); --shadow:0 8px 24px rgba(31,35,40,.12); } }
@@ -623,7 +636,7 @@ $('btnReport').onclick = async () => {
     h1 { font-size:24px; font-weight:500; margin:0 0 8px; padding-right:230px; display:flex; align-items:center; gap:8px; }
     h1 .drop { color:var(--accent); } .icon { display:block; }
     .sub { color:var(--text-2); margin:0 0 32px; font-variant-numeric:tabular-nums; }
-    .stats { display:grid; grid-template-columns:repeat(5, 1fr); gap:12px; margin-bottom:24px; }
+    .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:24px; }
     @media (max-width:640px) { .stats { grid-template-columns:repeat(2, 1fr); } }
     .stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
     .stat .k { font-size:13px; color:var(--text-2); }
@@ -634,10 +647,10 @@ $('btnReport').onclick = async () => {
     h2 { font-size:16px; font-weight:500; margin:24px 0 8px; }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     th { text-align:left; font-size:12px; font-weight:500; color:var(--muted); border-bottom:1px solid var(--border); padding:8px; }
-    td { height:36px; padding:0 8px; border-bottom:1px solid var(--row); font-variant-numeric:tabular-nums; } tbody tr:hover td { background:var(--hover); }
+    td { height:36px; padding:0 8px; border-bottom:1px solid var(--row); font-variant-numeric:tabular-nums; }@media (hover:hover) { tbody tr:hover td { background:var(--hover); } }
     .num { text-align:right; font-variant-numeric:tabular-nums; } th.num { text-align:right; }
     .pill { display:inline-flex; align-items:center; gap:8px; font-size:13px; }
-    .pill.ok, .pill.warn, .pill.bad { color:var(--text-2); }
+    .pill.ok, .pill.warn, .pill.bad, .pill.drink { color:var(--text-2); } .pill.drink::before { background:var(--accent); }
     .pill::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--muted); }
     .pill.ok::before { background:var(--ok); } .pill.warn::before { background:var(--warn); } .pill.bad::before { background:var(--bad); }
     .tools { position:absolute; top:36px; right:24px; display:flex; gap:8px; }
@@ -649,10 +662,10 @@ $('btnReport').onclick = async () => {
     #dlMenu.open > span { opacity:1; visibility:visible; transform:none; transition:opacity .15s ease-out, transform .15s ease-out; }
     #dlMenu button { height:32px; padding:0 12px; font-size:13px; font-weight:500; }
     #dlMenu.open { pointer-events:auto; }
-    #dlMenu [data-f] { background:var(--btn); color:var(--text); } #dlMenu [data-f]:hover { border-color:rgba(232,236,240,.16); }
+    #dlMenu [data-f] { background:var(--btn); color:var(--text); }@media (hover:hover) { #dlMenu [data-f]:hover { border-color:rgba(232,236,240,.16); } }
     .tools button { border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:13px; font-family:inherit; transition:background-color .15s, border-color .15s; }
     .print { background:var(--text); border-color:transparent !important; color:#121416; width:40px; height:40px; padding:0 !important; display:grid; place-items:center; }
-    .print:hover { background:#fff; } .print:disabled { opacity:.6; }
+@media (hover:hover) { .print:hover { background:#fff; } } .print:disabled { opacity:.6; }
     .tablebar { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:24px 0 8px; }
     .tablebar h2 { margin:0; line-height:32px; }
     .controls { display:flex; align-items:flex-start; gap:10px; flex-wrap:wrap; }
@@ -664,7 +677,7 @@ $('btnReport').onclick = async () => {
     .dd { position:relative; line-height:normal; text-transform:none; letter-spacing:0; font-weight:400; }
     .dd-btn { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; background:var(--btn); color:var(--text);
       border:1px solid var(--border); border-radius:8px; height:32px; padding:0 12px; font:inherit; font-size:13px; font-weight:500; transition:border-color .15s; }
-    .dd-btn:hover, .dd.open .dd-btn { border-color:rgba(232,236,240,.18); }
+    .dd.open .dd-btn { border-color:rgba(232,236,240,.18); }@media (hover:hover) { .dd-btn:hover { border-color:rgba(232,236,240,.18); } }
     .dd-btn svg { color:var(--muted); transition:transform .16s ease-out; flex-shrink:0; }   /* same timing as the menu (ddIn) */
     .dd.open .dd-btn svg { color:var(--accent); }
     .dd-menu { position:absolute; top:100%; left:0; z-index:20; margin-top:8px; width:100%; box-sizing:border-box; background:var(--menu);
@@ -675,18 +688,19 @@ $('btnReport').onclick = async () => {
     .dd-item { display:flex; align-items:center; gap:8px; padding:8px 12px 8px 8px; border-radius:6px; font-size:13px; color:var(--text); white-space:nowrap; }
     .dd-item.active { background:var(--hover); }
     .dd-item.sel { color:var(--text); font-weight:500; }
-    .dd-check { width:14px; display:grid; place-items:center; }
+    .dd-check { width:14px; flex-shrink:0; display:grid; place-items:center; }
     .dd-ico { display:grid; place-items:center; color:var(--muted); } .dd-item.sel .dd-ico { color:var(--accent); }
     .dd-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
     .dd-count { margin-left:auto; padding-left:16px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; font-weight:400; }
     .dir { background:var(--btn); color:var(--text); border:1px solid var(--border); border-radius:8px; width:32px; height:32px; padding:0; display:grid; place-items:center; }
-    .dir:hover { border-color:rgba(232,236,240,.18); }
+@media (hover:hover) { .dir:hover { border-color:rgba(232,236,240,.18); } }
     .dir svg { transition:transform .16s ease-out; }
     th.sorted { color:var(--text); }
     .count { font-size:12px; color:var(--muted); margin:0 0 8px; }
     .empty td { text-align:center; color:var(--muted); padding:24px; background:none !important; }
     @media print { .controls { display:none; } }
     .tscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; } }
     /* Phones: stack the header, full-width controls, tighter table that scrolls sideways if needed */
     @media (max-width:640px) {
       body { padding:16px 12px; }
@@ -711,9 +725,8 @@ $('btnReport').onclick = async () => {
     <div class="stats">
       <div class="stat"><div class="k">Average pH</div><div class="v">${avg.toFixed(2)}</div></div>
       <div class="stat"><div class="k">Lowest / highest</div><div class="v">${Math.min(...phs).toFixed(2)} / ${Math.max(...phs).toFixed(2)}</div></div>
-      <div class="stat"><div class="k">In safe range</div><div class="v ok">${pct(safe)}</div></div>
-      <div class="stat"><div class="k">Caution</div><div class="v warn">${pct(n - safe)}</div></div>
-      <div class="stat"><div class="k">Outside ${th}–${hi}</div><div class="v bad">${pct(count(r => r.ph < th || r.ph > hi))}</div></div>
+      <div class="stat"><div class="k">Within ${th}–${hi}</div><div class="v ok">${pct(safe)}</div></div>
+      <div class="stat"><div class="k">Outside ${th}–${hi}</div><div class="v warn">${pct(n - safe)}</div></div>
     </div>
     <img id="chart" alt="pH chart" src="${chartImg}">
     <div class="tablebar">
@@ -727,7 +740,7 @@ $('btnReport').onclick = async () => {
       </div>
     </div>
     <p class="count" id="count"></p>
-    <div class="tscroll"><table><thead><tr><th data-col="0">Date</th><th data-col="0">Time</th><th class="num" data-col="1">pH</th><th>Status</th><th class="num" data-col="2">Voltage (V)</th><th class="num" data-col="3">Temp (°C)</th></tr></thead>
+    <div class="tscroll" tabindex="0" role="region" aria-label="Readings table"><table><thead><tr><th data-col="0">Date</th><th data-col="0">Time</th><th class="num" data-col="1">pH</th><th>Status</th><th class="num" data-col="2">Voltage (V)</th><th class="num" data-col="3">Temp (°C)</th></tr></thead>
     <tbody id="rows"></tbody></table></div>
     <script>
       { // ----- Table: sort + status filter (own block so names don't clash) -----
@@ -737,8 +750,9 @@ $('btnReport').onclick = async () => {
       const fmtD = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
       const fmtT = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
       function status(ph) {
-        if (ph < 6.5 || ph > 7.5) return ['Caution', 'warn'];
-        return ['Safe', 'ok'];
+        if (ph < 6 || ph > 9) return ['Outside 6–9', 'warn'];
+        if (ph >= 6.5 && ph <= 8.5) return ['Drinking-water range', 'drink'];
+        return ['Freshwater safe', 'ok'];
       }
       const $ = id => document.getElementById(id);
       let col = 0, asc = true, shown = rows;
@@ -747,7 +761,7 @@ $('btnReport').onclick = async () => {
       const counts = {};
       rows.forEach(r => { const s = status(r[1])[0]; counts[s] = (counts[s] || 0) + 1; });
       let filterVal = 'all';
-      const DOT = { 'Safe': 'var(--ok)', 'Caution': 'var(--warn)' };
+      const DOT = { 'Drinking-water range': 'var(--accent)', 'Freshwater safe': 'var(--ok)', 'Outside 6–9': 'var(--warn)' };
       const CHEV = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       const CHECK = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="m3 8.5 3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -795,7 +809,7 @@ $('btnReport').onclick = async () => {
 
       dropdown('filter',
         [{ value: 'all', label: 'All readings', count: rows.length }].concat(
-          ['Safe', 'Caution'].filter(s => counts[s])
+          ['Drinking-water range', 'Freshwater safe', 'Outside 6–9'].filter(s => counts[s])
             .map(s => ({ value: s, label: s, count: counts[s], dot: DOT[s] }))),
         'all', v => { filterVal = v; drawTable(); });
       dropdown('sortKey',
@@ -902,7 +916,7 @@ $('btnReport').onclick = async () => {
       const stamp = r => fmtD(r[0]) + ' ' + fmtT(r[0]);
       const FORMATS = {
         pdf: async () => save(buildPdf(await Promise.all(pdfPages().map(c => new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.92)))), 595.28, 841.89, 1240, 1754), 'pdf'),
-        csv: () => save(new Blob(['time,ph,status,voltage_v,temp_c\\n' + shown.map(r => [stamp(r), r[1].toFixed(2), status(r[1])[0], r[2] ?? '', r[3] ?? ''].join(',')).join('\\n') + '\\n'], { type: 'text/csv' }), 'csv'),
+        csv: () => save(new Blob(['\\uFEFFtime,ph,status,voltage_v,temp_c\\n' + shown.map(r => [stamp(r), r[1].toFixed(2), status(r[1])[0], r[2] ?? '', r[3] ?? ''].join(',')).join('\\n') + '\\n'], { type: 'text/csv' }), 'csv'),
         json: () => save(new Blob([JSON.stringify({ readings: shown.map(r => ({ time: stamp(r), unix_ms: r[0], ph: r[1], status: status(r[1])[0], voltage_v: r[2], temp_c: r[3] })) }, null, 1)], { type: 'application/json' }), 'json'),
       };
       const dlMenu = $('dlMenu');
@@ -931,7 +945,7 @@ $('btnReport').onclick = async () => {
   document.body.append(box);
 };
 // Alert levels are fixed to the PP No. 22/2021 river standard (pH 6–9)
-const ALERT_LO = 6, ALERT_HI = 9;
+const ALERT_LO = 6, ALERT_HI = 9, DRINK_LO = 6.5, DRINK_HI = 8.5;   // PP 22/2021 river standard; Permenkes 2/2023 drinking water
 ['ph_thresh', 'ph_threshHi'].forEach(k => localStorage.removeItem(k));   // forget old custom levels
 
 function log(s) { const el = $('log'); el.textContent += s + '\n'; if (el.textContent.length > 5000) el.textContent = el.textContent.slice(-4000); el.scrollTop = el.scrollHeight; }
@@ -956,9 +970,10 @@ function render() {
   const phs = data.map(d => d.ph);
   $('minmax').textContent = phs.length ? Math.min(...phs).toFixed(2) + ' / ' + Math.max(...phs).toFixed(2) : '--';
   let color, text;
-  if (last.ph < 6.5 || last.ph > 7.5) { color = 'var(--warn)'; text = 'Outside safe range'; }
-  else { color = 'var(--ok)'; text = 'Safe for freshwater life'; }
-  $('status').innerHTML = `<i style="background:${color}"></i>${text}`;
+  if (last.ph >= DRINK_LO && last.ph <= DRINK_HI) { color = 'var(--accent)'; text = 'Drinking-water range'; }
+  else if (last.ph < ALERT_LO || last.ph > ALERT_HI) { color = 'var(--warn)'; text = 'Outside 6–9'; }
+  else { color = 'var(--ok)'; text = 'Freshwater safe'; }
+  if ($('status').textContent !== text) $('status').innerHTML = `<i style="background:${color}"></i>${text}`;   // only on change, so it is announced once
   $('chip').style.background = indicatorColor(last.ph);
   redraw();
 }
@@ -982,7 +997,7 @@ function drawChart(th, hi, src = data) {
   const phs = src.map(d => d.ph);   // widen past 3-10 when readings go further (pH 11+ near concrete washout)
   const yMin = Math.min(3, Math.floor(Math.min(...phs, 3))), yMax = Math.max(10, Math.ceil(Math.max(...phs, 10))), y = p => T + ph * (1 - (p - yMin) / (yMax - yMin));
   // safe band
-  g.fillStyle = css('--band'); g.fillRect(L, y(7.5), pw, y(6.5) - y(7.5));
+  g.fillStyle = css('--band'); g.fillRect(L, y(hi), pw, y(th) - y(hi));
   // grid
   g.font = '11px ui-monospace, Consolas, monospace'; g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
   for (let p = yMin; p <= yMax; p++) { g.beginPath(); g.moveTo(L, y(p)); g.lineTo(W - R, y(p)); g.stroke(); g.fillText(p, 18, y(p) + 4); }
@@ -990,8 +1005,8 @@ function drawChart(th, hi, src = data) {
   g.lineWidth = 1.25; g.setLineDash([5, 4]);
   [[th, '--bad'], [hi, '--warn']].forEach(([v, col]) => { g.strokeStyle = css(col); g.beginPath(); g.moveTo(L, Math.round(y(v)) + .5); g.lineTo(W - R, Math.round(y(v)) + .5); g.stroke(); });
   g.setLineDash([]); g.lineWidth = 1;
-  g.fillStyle = css('--bad'); g.fillText('alert ' + th, W - R - g.measureText('alert ' + th).width, y(th) + 14);
-  g.fillStyle = css('--warn'); g.fillText('alert ' + hi, W - R - g.measureText('alert ' + hi).width, y(hi) - 6);
+  g.fillStyle = css('--bad'); g.fillText('Limit ' + th, W - R - g.measureText('Limit ' + th).width, y(th) + 14);
+  g.fillStyle = css('--warn'); g.fillText('Limit ' + hi, W - R - g.measureText('Limit ' + hi).width, y(hi) - 6);
   g.fillStyle = css('--muted');
   const every = Math.ceil(src.length / 1500);                     // thin out very long histories, keep the whole time span
   const pts = every > 1 ? src.filter((_, i) => i % every === 0 || i === src.length - 1) : src;
@@ -1024,16 +1039,25 @@ function viewData() {
   const n = inTf.length, a = Math.floor(zoom[0] * (n - 1)), b = Math.ceil(zoom[1] * (n - 1));
   return inTf.slice(a, Math.max(b, a + 1) + 1);
 }
-function redraw() { $('zoomReset').hidden = zoom[0] === 0 && zoom[1] === 1; drawChart(ALERT_LO, ALERT_HI, viewData()); }
+function redraw() {
+  $('zoomReset').hidden = zoom[0] === 0 && zoom[1] === 1;
+  const v = viewData(); drawChart(ALERT_LO, ALERT_HI, v);
+  if (v.length) { const p = v.map(d => d.ph);
+    $('chart').setAttribute('aria-label', `pH chart, ${v.length} readings from ${new Date(v[0].t).toLocaleTimeString()} to ${new Date(v[v.length - 1].t).toLocaleTimeString()}, lowest ${Math.min(...p).toFixed(2)}, highest ${Math.max(...p).toFixed(2)}, latest ${p[p.length - 1].toFixed(2)}`); }
+  else $('chart').setAttribute('aria-label', 'pH chart, no readings yet');
+}
 $('tf').onclick = e => { const b = e.target.closest('button'); if (!b) return;
-  tfMin = +b.dataset.m; zoom = [0, 1]; $('tf').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); redraw(); };
+  tfMin = +b.dataset.m; zoom = [0, 1]; $('tf').querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); redraw(); };
 $('zoomReset').onclick = () => { zoom = [0, 1]; redraw(); };
+function zoomBy(k, f = 0.5) {   // k < 1 zooms in, around fraction f of the visible window
+  const span = zoom[1] - zoom[0], at = zoom[0] + f * span, ns = Math.max(0.02, Math.min(1, span * k));
+  const a = Math.max(0, Math.min(1 - ns, at - f * ns)); zoom = [a, a + ns]; redraw();
+}
+$('zoomIn').onclick = () => zoomBy(0.8); $('zoomOut').onclick = () => zoomBy(1.25);
 $('chart').addEventListener('wheel', e => {
   if (!chartMap) return; e.preventDefault();
-  const { L, R, W } = chartMap, f = Math.max(0, Math.min(1, (e.offsetX - L) / (W - L - R)));
-  const span = zoom[1] - zoom[0], at = zoom[0] + f * span;
-  const ns = Math.max(0.02, Math.min(1, span * (e.deltaY < 0 ? 0.8 : 1.25)));   // shortcut: stops at 2% of the timeframe
-  const a = Math.max(0, Math.min(1 - ns, at - f * ns)); zoom = [a, a + ns]; redraw();
+  const { L, R, W } = chartMap;
+  zoomBy(e.deltaY < 0 ? 0.8 : 1.25, Math.max(0, Math.min(1, (e.offsetX - L) / (W - L - R))));   // shortcut: stops at 2% of the timeframe
 }, { passive: false });
 let dragX = null;
 $('chart').addEventListener('pointerdown', e => { if (zoom[1] - zoom[0] < 1) { dragX = e.clientX; $('chart').classList.add('drag'); $('chart').setPointerCapture(e.pointerId); } });
@@ -1080,6 +1104,7 @@ localStorage.removeItem('ph_theme');
 render();
 // Slide <details> sections open and closed instead of snapping
 document.querySelectorAll('details').forEach(d => d.querySelector('summary').addEventListener('click', e => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;   // plain open/close
   e.preventDefault();
   if (d.anim) { d.anim.cancel(); clearTimeout(d.done); }
   const start = d.offsetHeight, closing = d.open && !d.classList.contains('closing');
