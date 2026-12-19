@@ -117,6 +117,8 @@
   details[open]:not(.closing) > summary::after { transform:rotate(45deg); }
   details summary .label { margin:0; }
   details[open] > summary { margin-bottom:12px; }
+  #storageNote, #undated p { color:var(--warn); font-size:14px; line-height:1.5; }
+  #undated a { color:var(--text); }
   .cal p { color:var(--text-2); font-size:13px; line-height:1.55; margin:0 0 8px; }
   .cal button { margin:8px 0 12px; width:100%; }
   #calReset { color:var(--text-2); background:transparent; margin-bottom:0; }
@@ -171,8 +173,8 @@
     <div class="cmenu" id="cmenu" role="menu" hidden>
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
-      <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>One-time setup for a new ESP32</small></span></button>
-      <esp-web-install-button id="flasher" manifest="firmware/manifest.json" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
+      <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>Keep data by leaving “Erase device” unchecked</small></span></button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.1" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -190,12 +192,15 @@
     <div class="card">
       <div class="row"><span>Probe voltage</span><span id="volt">--</span></div>
       <div class="row"><span>Temperature</span><span id="temp">--</span></div>
+      <div class="row"><span>Probe compensation</span><span id="atc">--</span></div>
+      <p id="storageNote" role="status" hidden></p>
       <div class="row"><span>Min / Max</span><span id="minmax">--</span></div>
       <div class="row"><span>Readings</span><span id="count">0</span></div>
     </div>
     <details class="card cal">
       <summary><span class="label">Calibration</span></summary>
-      <p>Put the probe in each buffer, wait about a minute for the voltage to settle, then press Capture. Rinse with distilled water in between.</p>
+      <p>Keep all buffers at the same temperature, near 25 °C. Start with 6.86, then 4.01 and 9.18. Rinse both probes between buffers and wait for stable readings before each capture.</p>
+      <p>Capture 6.86 with the temperature probe connected to set the reference for electrode slope compensation.</p>
       <div class="row"><span>pH 6.86 point</span><span id="c686">--</span></div>
       <button id="cap686">Capture pH 6.86</button>
       <div class="row"><span>pH 4.01 point</span><span id="c400">--</span></div>
@@ -212,6 +217,11 @@
         <span class="tf" id="tf" role="group" aria-label="Timeframe"><button data-m="15" aria-pressed="false">15m</button><button data-m="60" aria-pressed="false">1h</button><button data-m="360" aria-pressed="false">6h</button><button data-m="1440" aria-pressed="false">24h</button><button data-m="0" class="on" aria-pressed="true">All</button></span></div>
       <div class="zoomhint"><span class="zh-text">Scroll to zoom, drag to pan</span><span class="zbtns"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset" hidden>Reset zoom</button></span></div>
       <canvas id="chart" role="img" aria-label="pH chart, no readings yet"></canvas>
+    </div>
+    <div id="undated" class="card" hidden>
+      <div class="label">Readings without a clock</div>
+      <p id="undatedInfo"></p>
+      <a id="undatedDownload" download="undated-readings.csv">Save undated readings as CSV</a>
     </div>
     <details class="card">
       <summary><span class="label">Serial log</span></summary>
@@ -296,6 +306,7 @@ const calOk = c => c && isFinite(c.v686) && isFinite(c.v400) && Math.abs(c.v686 
 let cal = loadJSON('ph_cal', null);
 if (!calOk(cal)) cal = { ...CAL_DEFAULT };
 cal = { ...CAL_DEFAULT, ...cal };   // older saves have no 9.18 / buffer value
+let boardState = null, usbClockSent = false, untimedCount = 0;
 let lastV = null, port = null, reader = null, demoTimer = null;
 let DEVICE = false, live = null;   // DEVICE = reading the ESP32 over WiFi
 let BASE = '', wifiTimers = [];    // BASE = ESP32 address ('' when the ESP32 itself serves this page)
@@ -363,7 +374,7 @@ async function startWifi(base) {
 }
 function stopWifi() {
   wifiTimers.forEach(clearInterval); wifiTimers = [];
-  DEVICE = false; BASE = ''; live = null; lastV = null;
+  DEVICE = false; BASE = ''; live = null; lastV = boardState = null; showUndated([]);
   data.length = 0; loadData().forEach(r => data.push(r));   // back to this browser's readings
   cal = loadJSON('ph_cal', null); if (!calOk(cal)) cal = { ...CAL_DEFAULT }; cal = { ...CAL_DEFAULT, ...cal };
   $('btnPick').style.display = $('btnDemo').style.display = '';
@@ -388,20 +399,42 @@ $('btnWifi').onclick = async () => {
 async function pollNow() {
   try {
     const n = await api('/api/now');
-    if (n.t < 1.6e12) fetch(BASE + '/api/time?t=' + Date.now(), { method: 'POST' }).catch(() => {});   // ESP32 restarted: clock back at 1970
-    live = { t: n.t, ph: n.ph, v: n.v, temp: n.temp };
-    lastV = n.v; cal = { v686: n.v686, v400: n.v400, v918: n.v918 }; checkCal();
+    if (!DEVICE) return;
+    if (n.t == null || n.t < 1.6e12) fetch(BASE + '/api/time?t=' + Date.now(), { method: 'POST' }).catch(() => {});   // ESP32 restarted: clock back at 1970
+    live = { t: n.t ?? Date.now(), ph: n.ph, v: n.v, temp: n.temp };
+    acceptBoard(n);
     setConn('ok', 'Live from ESP32 (WiFi)');
     render();
   } catch { setConn('bad', 'Lost connection to ESP32'); }
 }
+function acceptBoard(n) {
+  boardState = n;
+  lastV = n.v;
+  cal = { v686: n.v686, v400: n.v400, v918: n.v918 };
+  checkCal();
+}
+function showUndated(rows) {
+  const link = $('undatedDownload');
+  if (link.hasAttribute('href')) URL.revokeObjectURL(link.href);
+  link.removeAttribute('href');
+  untimedCount = rows.length;
+  $('undated').hidden = !rows.length;
+  if (!rows.length) return;
+  $('undatedInfo').textContent = rows.length + ' samples lack a reliable date. They are excluded from the timed chart and report.';
+  const csv = ['Order,pH,Volts,Temperature_C', ...rows.map((r,i) => [i+1, ...r.slice(1)].join(','))];
+  link.href = URL.createObjectURL(new Blob([csv.join('\r\n')], {type:'text/csv'}));
+}
 async function pollHistory() {
   try {
-    const h = await api('/api/history');               // [[t_ms, ph, volts], ...]
+    const h = await api('/api/history');
+    if (!DEVICE) return;
+    const dated = r => Number.isFinite(r[0]) && r[0] >= 1.6e12;
+    showUndated(h.filter(r => !dated(r)));
     data.length = 0;
-    h.forEach(r => data.push({ t: r[0], ph: r[1], v: r[2], temp: r[3] ?? null }));
+    h.filter(dated).sort((a,b) => a[0]-b[0]).forEach(r =>
+      data.push({ t: r[0], ph: r[1], v: r[2], temp: r[3] ?? null }));
     render();
-  } catch {}
+  } catch { setConn('warn', 'History unavailable • retrying'); }
 }
 
 // ---------- Conversion ----------
@@ -423,6 +456,19 @@ function phToVolt(ph) { return cal.v686 + (ph - 6.86) / (ph > 6.86 ? slopeHi() :
 function handleLine(line) {
   line = line.trim(); if (!line) return;
   log(line);
+  if (line === 'CAL_ERROR') { notice('Calibration was not saved', 'Check the buffer order, probe connection and storage.'); return; }
+  if (line.startsWith('MON=')) {
+    let n;
+    try { n = JSON.parse(line.slice(4)); } catch { return; }
+    if (!port || !Number.isFinite(n.ph) || !Number.isFinite(n.v) || !calOk(n)) return;
+    if (!usbClockSent || n.t == null) {
+      usbClockSent = true;
+      sendUsb('TIME=' + Date.now()).catch(() => { usbClockSent = false; });
+    }
+    acceptBoard(n);
+    addReading({t: Date.now(), ph:n.ph, v:n.v, temp:n.temp});
+    return;
+  }
   const kv = {};
   line.split(/[,; ]+/).forEach(p => { const m = p.match(/^(\w+)[=:](-?[\d.]+)$/); if (m) kv[m[1].toUpperCase()] = parseFloat(m[2]); });
   if (Object.keys(kv).length === 0 && /^-?[\d.]+$/.test(line)) kv.V = parseFloat(line);
@@ -455,7 +501,7 @@ $('pickUsb').onclick = () => { connMenu(false); $('btnConnect').onclick(); };
 $('pickWifi').onclick = () => { connMenu(false); $('btnWifi').onclick(); };
 // ESP Web Tools flashes firmware/manifest.json from the browser; only works on the https website, not on the ESP32's own page
 if (!window.isSecureContext || !('serial' in navigator)) $('pickFlash').hidden = true;
-else import('https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module').catch(() => { $('pickFlash').hidden = true; });
+else import('https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module').catch(() => { $('pickFlash').hidden = true; });
 $('pickFlash').onclick = () => { connMenu(false); $('flashGo').click(); if (!doneTimer) doneTimer = setInterval(fixDone, 300); };
 let doneTimer = null;
 // Installer "done" screen: green check instead of 🎉, no Next button, click outside to go to the dashboard
@@ -514,7 +560,10 @@ $('btnConnect').onclick = async () => {
         text: ['Another program is probably using it. Close the Arduino IDE Serial Monitor (or the whole Arduino IDE), then try again.',
                'Unplugging and replugging the USB cable can also help.'] });
     }
-    setConn('ok', 'Connected (USB)'); sendCalUsb();   // the board gets this browser's calibration
+    boardState = lastV = null;
+    usbClockSent = false;
+    $('btnDemo').hidden = true;
+    setConn('ok', 'Connected (USB)');
     const decoder = new TextDecoderStream();
     port.readable.pipeTo(decoder.writable);
     reader = decoder.readable.getReader();
@@ -530,7 +579,9 @@ $('btnConnect').onclick = async () => {
     log('Error: ' + e.message);
     setConn('bad', 'Disconnected');
   }
-  port = null; reader = null;
+  boardState = lastV = null;
+  $('btnDemo').hidden = false;
+  port = null; reader = null; render();
 };
 // Plugging an already-allowed board back in reconnects by itself
 if ('serial' in navigator) navigator.serial.addEventListener('connect', () => { if (!port && !DEVICE) $('btnConnect').onclick(); });
@@ -549,6 +600,7 @@ function nextDemoPh() {
 function stopDemo() { if (demoTimer) { data.length = 0; loadData().forEach(r => data.push(r)); render(); }   // fake readings are never kept
   clearInterval(demoTimer); demoTimer = null; $('btnDemo').textContent = 'Demo'; if (!port) setConn('', 'Not connected'); }
 $('btnDemo').onclick = () => {
+  if (port || DEVICE) return;
   if (demoTimer) return stopDemo();
   $('btnDemo').textContent = 'Stop demo';
   setConn('warn', 'Demo data');
@@ -568,23 +620,34 @@ async function capture(which) {
   if (next.v918 != null && (next.v918 - next.v686) * (next.v400 - next.v686) > 0) {
     notice("Calibration points don't line up", 'The pH 9.18 point would end up on the same side of 6.86 as the pH 4.01 point.', 'Check the probe is in the right buffer. If in doubt, reset calibration and capture 6.86, then 4.01, then 9.18.'); return;
   }
-  return saveCal({ [which]: lastV });
+  return saveCal(which);
 }
-// USB: the firmware applies "CAL=v686,v400,v918" so the ESP32's own readings and hotspot use the same calibration
-async function sendCalUsb() {
-  if (!port?.writable) return;
+async function sendUsb(command) {
   const w = port.writable.getWriter();
-  try { await w.write(new TextEncoder().encode(`CAL=${cal.v686},${cal.v400},${cal.v918 ?? ''}\n`)); } catch {} finally { w.releaseLock(); }
+  try { await w.write(new TextEncoder().encode(command + '\n')); }
+  finally { w.releaseLock(); }
 }
-// Saves calibration changes on the ESP32 (WiFi) or in this browser
-async function saveCal(change) {
-  if (DEVICE) {
-    const q = Object.entries(change).map(([k, v]) => k + '=' + v).join('&');
-    const r = await fetch(BASE + '/api/cal?' + q, { method: 'POST' });
-    if (!r.ok) notice("ESP32 refused that calibration", 'The points are too close together or on the wrong side of 6.86. Recapture them in order: 6.86, then 4, then 9.18.');
-    return pollNow();
+// A connection never writes calibration. Only a capture or confirmed reset can do so.
+async function saveCal(which) {
+  if (DEVICE || port) {
+    if (!boardState || !('atc' in boardState)) {
+      return notice('Waiting for the monitor', 'Wait for a reading from the updated firmware before calibrating.');
+    }
+    try {
+      if (DEVICE) {
+        await api('/api/cal?capture=' + which, {method:'POST'});
+        await pollNow();
+      } else {
+        await sendUsb('CAPTURE=' + which);
+        // The board will send the resulting calibration and pH with MON=.
+      }
+    } catch { notice('Calibration not confirmed', 'Check the connection and buffer values.'); }
+    return;
   }
-  Object.assign(cal, change); checkCal(); localStorage.setItem('ph_cal', JSON.stringify(cal)); sendCalUsb(); render();
+  if (which === 'reset') {
+    cal = {...CAL_DEFAULT}; localStorage.removeItem('ph_cal');
+  } else if (demoTimer) cal[which] = lastV;
+  render();
 }
 $('cap686').onclick = () => capture('v686');
 $('cap400').onclick = () => capture('v400');
@@ -592,15 +655,14 @@ $('cap918').onclick = () => capture('v918');
 $('calReset').onclick = async () => {
   if (!await showDialog({ title: 'Reset calibration?', icon: 'reset', danger: true, ok: 'Reset', cancel: 'Cancel',
     text: ['Your captured buffer readings will be replaced with typical default values.', "You'll need to redo the buffers (6.86, 4 and 9.18) for accurate readings."] })) return;
-  if (DEVICE) { await fetch(BASE + '/api/cal?reset=1', { method: 'POST' }); return pollNow(); }
-  cal = { ...CAL_DEFAULT }; localStorage.removeItem('ph_cal'); sendCalUsb(); render();
+  return saveCal('reset');
 };
 
 // ---------- Buttons ----------
 $('btnClear').onclick = async () => {
   if (!await showDialog({ title: 'Delete all readings?', icon: 'trash', danger: true, ok: 'Delete', cancel: 'Cancel',
-    text: ['This removes all ' + data.length + ' readings' + (DEVICE ? ' stored on the ESP32.' : ' saved in this browser.'), "Open a Report first if you want to keep them. This can't be undone."] })) return;
-  if (DEVICE) { await fetch(BASE + '/api/clear', { method: 'POST' }); return pollHistory(); }
+    text: ['This removes all ' + (data.length + untimedCount) + ' readings' + (DEVICE ? ' stored on the ESP32.' : ' saved in this browser.'), "Open a Report first if you want to keep them. This can't be undone."] })) return;
+  if (DEVICE) { try { await api('/api/clear', {method:'POST'}); return pollHistory(); } catch { return notice('Could not clear history', 'Check the monitor storage and connection.'); } }
   data.length = 0; localStorage.removeItem('ph_data'); render();
 };
 // ---------- Exports ----------
@@ -959,6 +1021,10 @@ function render() {
   const mv = s => isFinite(s) ? (1 / s * 1000).toFixed(0) : '?';
   $('slope').textContent = mv(slope()) + ' / ' + (cal.v918 != null ? mv(slopeHi()) : 'N/A') + ' mV/pH';
   $('count').textContent = data.length;
+  $('atc').textContent = !boardState ? '--' : boardState.atc ? 'On · ' + boardState.calTemp.toFixed(1) + ' °C ref'
+    : boardState.temp == null ? 'Off · no probe' : 'Off · calibrate';
+  $('storageNote').hidden = boardState?.storage !== false;
+  $('storageNote').textContent = 'History storage unavailable. New readings may only be in memory. Save a report before powering off.';
   const last = (DEVICE && live) ? live : data[data.length - 1];
   if (!last) { $('ph').textContent = 'N/A'; $('ph').classList.add('none'); $('ph').style.color = ''; $('marker').style.display = 'none'; $('status').textContent = 'Waiting for data'; $('chip').style.background = ''; $('volt').textContent = $('temp').textContent = $('minmax').textContent = '--'; $('updated').textContent = ''; redraw(); return; }
   $('ph').textContent = last.ph.toFixed(2); $('ph').classList.remove('none');

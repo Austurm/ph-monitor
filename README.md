@@ -11,11 +11,11 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 - **Live pH chart** with timeframes (15m, 1h, 6h, 24h, all), scroll-to-zoom, drag to pan, and a crosshair that shows the exact pH and time of any reading
 - **Current pH** with an indicator-colour swatch, a 0–14 indicator strip and a status: drinking-water range (6.5–8.5), freshwater safe (6–9) or outside 6–9
 - **Three-point calibration** with pH 4.01, 6.86 and 9.18 buffers (separate acid and basic slopes), saved on the ESP32 whether you calibrate over USB or WiFi
-- **Water temperature** from a DS18B20 sensor
+- **Water temperature** from a DS18B20 and automatic electrode slope compensation when a calibration temperature is available
 - **Fixed alert levels** at pH 6 and 9 (Indonesian standard PP No. 22/2021), drawn as dashed lines on the chart and counted in the report
 - **Report** with summary stats, the full chart and a sortable, filterable table, downloadable as PDF, CSV (opens in Excel) or JSON
 - **Works offline in the field:** the ESP32 makes its own WiFi hotspot, so a phone can connect without internet
-- **Keeps the last 24 hours** of readings on the ESP32, even if the power bank runs out
+- **Rolling history** of 1,440 samples in flash (one per minute). A storage warning means new data may be in memory only.
 - **Demo mode** to try the dashboard without any hardware (demo readings are never saved)
 
 ## How to connect
@@ -48,10 +48,24 @@ Check for a 4.7 kΩ pull-up between DAT and VCC on the adapter. Add one only if 
 
 **Check the divider before connecting D34.** With the circuit powered and D34 disconnected, measure f28 relative to ground. It should read one third of Po (about 1.67 V for 5 V at Po). Unplug USB before connecting D34. The firmware multiplies the ADC voltage by 3. If switching from the old divider, change the wiring and firmware together and recalibrate using all three buffers.
 
+## Installing or updating
+
+Save a report as a backup. Use the [current dashboard](https://austurm.github.io/ph-monitor/) in Chrome or Edge. Refresh an old tab before installing. Choose **Connect → Install firmware**. **Leave “Erase device” unchecked.** Cancel if the installer says all data will be erased.
+
+Version 1.1 uses separate firmware parts. The normal update from 1.0 or 1.1 on the same default 4 MB ESP32 layout skips calibration (NVS) and history (LittleFS). An explicit erase, another partition layout or the old merged binary can still wipe data. The monitor reads existing calibration keys and 16-byte history records. A failed mount only initializes the known history partition if every byte is blank. If the storage warning appears, save a report before disconnecting power.
+
 ## Before field day
 
-- Calibrate with all three buffers. A healthy probe gives about 55–60 mV per pH unit.
-- Make a report before re-installing the firmware: installing wipes the readings saved on the ESP32.
+- **Calibration** — USB and WiFi use the ESP32’s saved calibration. Only a buffer capture or confirmed reset changes it. A calibration stored solely in an older browser is not copied automatically.
+- **Temperature** — Place both probes in each buffer. Use fresh buffers at the same temperature near 25 °C and capture 6.86, 4.01 and 9.18 in order once stable. Rinse between buffers. Verify the dashboard shows compensation on. Existing calibrations without a reference temperature continue to work uncompensated until you recalibrate.
+- **Clock** — Open the dashboard over WiFi or connect over USB after every power cycle. Check your phone or laptop clock first. The ESP32 dates earlier readings from the same boot once time is available. It cannot recover exact dates from a previous unsynchronized boot. Those samples are available on the WiFi dashboard as a separate CSV while retained in the rolling log.
+- **Reports** — The USB view keeps browser samples. WiFi shows the board’s minute log. Save a report before the rolling log replaces older readings.
+
+The firmware uses the ideal Nernst slope approximation around pH 7. It multiplies the difference from pH 7 by the calibration temperature in kelvin divided by the current temperature in kelvin. Without a valid DS18B20 reading or reference temperature, it uses the original calibrated result. This corrects the estimated electrode response at the sample temperature. It does not convert the water’s chemistry to 25 °C or adjust the certified buffer values. See [Hamilton’s description of real electrode behavior](https://www.hamiltoncompany.com/knowledge-base/article/the-isopotential-point-of-ph-sensor).
+
+## Firmware build
+
+The [Arduino sketch](firmware/ph_monitor/ph_monitor.ino) uses ESP32 Dev Module, Arduino ESP32 core 4.0.0, OneWire 2.3.8 and DallasTemperature 4.0.6. With those installed, run `python firmware/build.py` from the repository root using Python 3.10+ and Arduino CLI. It generates the embedded dashboard from index.html, verifies image checksums and partition layout, and packages the four manifest files without flashing a device.
 
 ## Authors
 
