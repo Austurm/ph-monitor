@@ -28,20 +28,25 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 
 ## Wiring
 
-![Wiring schematic: the PH-4502C pH board, the ESP32 DevKit V1 and the DS18B20 temperature probe. V+ goes to VIN (5 V). Po reaches GPIO34 through a 10 kΩ and 20 kΩ voltage divider. The DS18B20 takes 3.3 V, its data line goes to GPIO4 with a 4.7 kΩ pull-up, and every ground is shared.](docs/wiring.webp)
+![Schematic showing the DS18B20 adapter connected to 3V3, GPIO4 and ground. The pH output goes through 20 kΩ to GPIO34, then 10 kΩ to ground.](docs/wiring.webp)
 
-![Breadboard layout: the ESP32 lies beside the breadboard, upside down with its pins up, and female-to-male jumper wires connect its VIN, GND, 3V3, D4 and D34 pins to the board. The DS18B20's yellow wire goes to c25, with D4 wired to e25 and a 4.7 kΩ resistor from a25 to the upper + rail. The pH board's Po goes to g28, a 10 kΩ resistor joins h28 to h33, D34 is wired to f33 and a 20 kΩ resistor runs from j33 to the lower − rail. The top rails carry 3.3 V and the bottom rails 5 V.](docs/breadboard.png)
+![830-point breadboard with row 1 at the top. The ESP32 sits pins up with USB-C down. The pH circuit uses the right half of rows 18 to 33. The temperature adapter connects directly to the ESP32.](docs/breadboard.png)
 
-The USB-C ESP32 is too wide for an 830-point breadboard: its pin rows cover every hole on one side. So it sits next to the board, and five female-to-male jumper wires push onto its pins. Tape it to the breadboard so the wires don't pull off.
+Unplug USB before wiring. Follow the printed pin labels. With the ESP32 pins facing up and USB-C at the bottom, the temperature connections are on the left and the pH connections are on the right. Leave both pairs of power rails empty.
 
-| Part | Pin | ESP32 |
+| Part | Pin or component | Connection |
 |---|---|---|
-| PH-4502C | V+ / G | VIN (5 V) / GND |
-| PH-4502C | Po | GPIO34, through a 10 kΩ (to Po) and 20 kΩ (to GND) divider |
-| DS18B20 | VDD (red) / GND (black) | 3V3 / GND |
-| DS18B20 | DQ (yellow) | GPIO4, with a 4.7 kΩ pull-up to 3.3 V (built into DS18B20 adapter kits) |
+| ESP32 | VIN / right GND / D34 | f18 / f33 / f28 respectively. Connect D34 last. |
+| PH-4502C | V+ / Po | j18 / j23 |
+| PH-4502C | G beside Po / G beside V+ | g33 / j33. Leave To and Do open. |
+| Divider | 20 kΩ | h23 to h28 (Po to D34) |
+| Divider | 10 kΩ | i28 to i33 (D34 to ground) |
+| DS18B20 adapter | VCC / DAT / GND | ESP32 3V3 / D4 / left GND |
+| DS18B20 probe | VDD / data / ground | Adapter VCC / DAT / GND. Verify the probe’s color code. |
 
-The divider passes ⅔ of the pH board's output to GPIO34, so keep Po below 4.65 V. Check your probe's wire colours against its seller's pinout.
+Check for a 4.7 kΩ pull-up between DAT and VCC on the adapter. Add one only if missing. Confirm VIN supplies about 5 V over USB before connecting the pH board.
+
+**Check the divider before connecting D34.** With the circuit powered and D34 disconnected, measure f28 relative to ground. It should read one third of Po (about 1.67 V for 5 V at Po). Unplug USB before connecting D34. The firmware multiplies the ADC voltage by 3. If switching from the old divider, change the wiring and firmware together and recalibrate using all three buffers.
 
 ## Before field day
 
