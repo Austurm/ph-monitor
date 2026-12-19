@@ -30,7 +30,9 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 
 ![Wiring schematic: the PH-4502C pH board, the ESP32 DevKit V1 and the DS18B20 temperature probe. V+ goes to VIN (5 V). Po reaches GPIO34 through a 10 kΩ and 20 kΩ voltage divider. The DS18B20 takes 3.3 V, its data line goes to GPIO4 with a 4.7 kΩ pull-up, and every ground is shared.](docs/wiring.webp)
 
-![Breadboard layout: the ESP32 sits in columns 5 to 19 with its USB port facing right. The DS18B20's yellow wire goes to c25, with D4 to e25 and a 4.7 kΩ resistor from a25 to the upper + rail. The pH board's Po goes to g28, a 10 kΩ resistor joins h28 to h33, D34 connects to f33 and a 20 kΩ resistor runs from j33 to the lower − rail. The top rails carry 3.3 V and the bottom rails 5 V.](docs/breadboard.png)
+![Breadboard layout: the ESP32 lies beside the breadboard, upside down with its pins up, and female-to-male jumper wires connect its VIN, GND, 3V3, D4 and D34 pins to the board. The DS18B20's yellow wire goes to c25, with D4 wired to e25 and a 4.7 kΩ resistor from a25 to the upper + rail. The pH board's Po goes to g28, a 10 kΩ resistor joins h28 to h33, D34 is wired to f33 and a 20 kΩ resistor runs from j33 to the lower − rail. The top rails carry 3.3 V and the bottom rails 5 V.](docs/breadboard.png)
+
+The USB-C ESP32 is too wide for an 830-point breadboard: its pin rows cover every hole on one side. So it sits next to the board, and five female-to-male jumper wires push onto its pins. Tape it to the breadboard so the wires don't pull off.
 
 | Part | Pin | ESP32 |
 |---|---|---|
