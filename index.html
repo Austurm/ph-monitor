@@ -122,9 +122,7 @@
   .cal p { color:var(--text-2); font-size:13px; line-height:1.55; margin:0 0 8px; }
   .cal button { margin:8px 0 12px; width:100%; }
   #calReset { color:var(--text-2); background:transparent; margin-bottom:0; }
-  .seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
-  .seg button, .cal .seg button { margin:0; width:auto; border:0; border-radius:0; padding:0 12px; }
-  .seg button.on { background:var(--accent); color:var(--accent-ink); }
+
   #log { font:400 12px/1.5 var(--mono); color:var(--muted); height:120px; overflow:auto; white-space:pre; }
 
   @media (max-width:860px) { main { grid-template-columns:1fr; padding:16px; } header { padding:12px 16px; } canvas { height:300px; } }
@@ -163,7 +161,17 @@
 .traces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .traces canvas{width:100%;height:148px;display:block}
 #conTools:has(button:not([hidden])){display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-@media(max-width:600px){.traces{grid-template-columns:1fr}}
+@media(max-width:600px){
+  .traces{grid-template-columns:1fr}
+  .chart-head{flex-wrap:wrap;gap:8px}
+  .tf button{padding:0 7px}
+  .card{padding:14px}
+  .row{flex-wrap:wrap;gap:4px}
+}
+.modal{max-height:90dvh;overflow:auto;overflow-wrap:anywhere}
+#syncNote,#archiveNote,#health{color:var(--warn);overflow-wrap:anywhere}
+#credential canvas{width:min(100%,259px);height:auto;image-rendering:pixelated}
+#credential .actions{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -182,7 +190,7 @@
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
       <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>Keep data by leaving “Erase device” unchecked</small></span></button>
-      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.5" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -195,7 +203,13 @@
       <div class="big none" id="ph">N/A</div>
       <div class="status" id="status" aria-live="polite">Waiting for data</div>
       <div id="quality"></div>
-      <div id="conTools"><button id="setClock" hidden>Correct clock</button><button id="getKey" hidden>Wi-Fi edit key</button><button id="disconnect" hidden>Disconnect USB</button><button id="retry" hidden>Reconnect</button></div>
+      <div id="conTools"><button id="setClock" hidden>Correct clock</button><button id="getKey" hidden>Wi-Fi edit key</button><button id="disconnect" hidden>Disconnect USB</button><button id="retry" hidden>Reconnect</button><button id="password" hidden>Show Wi-Fi password</button></div>
+      <div id="syncNote" role="status"></div><div id="health" role="status"></div>
+      <div class="tools12"><button id="verify" hidden>Confirm field readiness</button>
+        <button id="pause" hidden>Pause qualification</button>
+        <button id="raw">Raw JSON</button><button id="archive">USB archive</button></div>
+      <small id="coverage"></small><div id="archiveNote" role="status"></div>
+      <small>6–9 screening only · natural peat waters excepted. Electrical stability does not prove accuracy.</small>
       <div class="scale"><div class="marker" id="marker"></div></div>
       <div class="ticks"><span>0</span><span>7</span><span>14</span></div>
     </div>
@@ -203,7 +217,7 @@
       <div class="row"><span>Probe voltage</span><span id="volt">--</span></div>
       <div class="row"><span>Temperature</span><span id="temp">--</span></div>
       <div class="row"><span>Probe compensation</span><span id="atc">--</span></div>
-      <div class="row"><span data-tip="Six fresh readings spanning at least 8 seconds within 0.020 V of each other.">Stability</span><span id="stable">—</span></div>
+      <div class="row"><span data-tip="Six fresh readings spanning at least 8 seconds within 0.020 V of each other.">Electrical stability</span><span id="stable">—</span></div>
       <div class="row"><span>Firmware</span><span id="version">—</span></div>
       <div class="warn12" id="browserWarning" role="alert"></div><div class="warn12" id="clockWarning" role="alert"></div><div id="notice12" role="alert"></div>
       <p id="storageNote" role="status" hidden></p>
@@ -213,7 +227,7 @@
     <details class="card cal">
       <summary><span class="label">Calibration</span></summary>
       <p>Keep all buffers at the same temperature, near 25 °C. Start with 6.86, then 4.01 and 9.18. Rinse both probes between buffers and wait for stable readings before each capture.</p>
-      <p>Capture 6.86 with the temperature probe connected to set the reference for electrode slope compensation.</p>
+      <p>Pause qualification before entering any buffer. All three temperatures are required in v1.6. Check polarity and confirm an independent solution before collecting field data.</p>
       <div class="row"><span>pH 6.86 point</span><span id="c686">--</span></div>
       <p>Use fresh buffers in order within 30 minutes. Capturing 6.86 starts a new set. The previous calibration remains active until 9.18 is accepted.</p>
       <button id="cap686">Capture pH 6.86</button>
@@ -298,17 +312,14 @@ const ICON_PATHS = {
   usb:   '<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0V7ZM12 17v5"/>',
   chip:  '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   wifi:  '<path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor" stroke="none"/>',
-  lock:  '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   reset: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>',
-  alert: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17h.01"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   bolt:  '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/>',
   thermo:'<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0Z"/><path d="M12 10v7"/>',
   plug:  '<path d="M5 12h7l7-6M12 12l7 6"/><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="19" cy="18" r="3"/></g>',
   chev:  '<path d="m6 9 6 6 6-6"/>',
   info:  '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
-  error: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>',
 };
 function svgIcon(name, size = 16) {
   return '<svg class="icon" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.5" ' +
@@ -343,18 +354,132 @@ function loadJSON(k,d){
   }
 }
 const optionalNumber=x=>x==null||Number.isFinite(x);
-const validRow=r=>r && Number.isFinite(r.t)&&Math.abs(r.t)<=8.64e15&&Number.isFinite(r.ph)&&optionalNumber(r.v)&&optionalNumber(r.temp);
+const optionalFlag=x=>x==null||typeof x==='boolean';
+const validRow=r=>r && Number.isFinite(r.t)&&Math.abs(r.t)<=8.64e15&&Number.isFinite(r.ph)&&
+  optionalNumber(r.v)&&optionalNumber(r.temp)&&optionalFlag(r.atc)&&optionalFlag(r.stable);
+const isTemp=x=>Number.isFinite(x)&&x>=-50&&x<=100&&x!==85;
+const uint=x=>Number.isInteger(x)&&x>=0&&x<=4294967295;
+const validTime=x=>Number.isSafeInteger(x)&&x>=1.6e12&&x<=4294967295000;
+const isDevice=x=>typeof x==='string'&&/^[0-9a-f]{16}$/.test(x);
+let rejectedCount=0;
 function loadData(){
   const v=loadJSON('ph_data',[]);
   const rows=Array.isArray(v)?v:[v];
   const rejected=rows.filter(r=>!validRow(r));
   if(rejected.length){
+    rejectedCount+=rejected.length;
     protectHistory=!preserve('ph_data',JSON.stringify(rejected));
     $('browserWarning').textContent=protectHistory?'Damaged history left intact. Export new readings before closing.':'Skipped damaged readings. A recovery copy is in browser storage.';
   }
   return rows.filter(validRow);
 }
-let data = loadData();   // {t, ph, v, temp}
+const legacyRows=loadData().map(r=>({...r,reason:'Legacy · unverified'}));
+let data=legacyRows.slice(-20000);
+let archiveDB=null,unsaved=[],totalStored=0,writing=false,archiveGeneration=0,conflict=false;
+let archiveReady,channel;
+const LIMIT=20000;
+function storageState(){
+  $('archiveNote').textContent=DEVICE||demoTimer?'':[
+    trouble,conflict?'Archive cleared in another tab. Export this tab and reload.':'',
+    unsaved.length?unsaved.length+' unsaved':'',
+    totalStored+legacyRows.length+unsaved.length>=19000?'Latest 20,000 shown. Export USB archive for older rows.':''
+  ].filter(Boolean).join(' · ');
+}
+function recentArchive(){
+  if(!archiveDB)return;
+  const tx=archiveDB.transaction(['rows','meta']);
+  let recent=[];
+  tx.objectStore('meta').get('generation').onsuccess=e=>archiveGeneration=e.target.result||0;
+  tx.objectStore('rows').count().onsuccess=e=>totalStored=e.target.result;
+  const store=tx.objectStore('rows');
+  store.openKeyCursor(null,'prev').onsuccess=e=>{
+    const last=e.target.result?.key;
+    if(last)store.getAll(IDBKeyRange.lowerBound(Math.max(1,last-LIMIT+1))).onsuccess=ev=>{
+      for(const row of ev.target.result){
+        if(validRow(row))recent.push(row);
+        else{rejectedCount++;storageWarning()}
+      }
+    };
+  };
+  tx.oncomplete=()=>{
+    if(!DEVICE&&!demoTimer&&!requestedUSB&&!unsaved.length&&!conflict){
+      data=legacyRows.concat(recent).slice(-LIMIT);
+      render();
+    }
+    storageState();
+  };
+  return new Promise(resolve=>{tx.addEventListener('complete',resolve);tx.onabort=()=>{storageWarning();resolve()}});
+}
+async function initArchive(){
+  try{
+    archiveDB=await new Promise((resolve,reject)=>{
+      const req=indexedDB.open('ph-monitor-16',1);
+      req.onupgradeneeded=()=>{
+        req.result.createObjectStore('rows',{autoIncrement:true});
+        req.result.createObjectStore('meta');
+      };
+      req.onsuccess=()=>resolve(req.result);req.onerror=reject;
+    });
+    await recentArchive();
+    if('BroadcastChannel' in window){
+      channel=new BroadcastChannel('ph-monitor-16');
+      channel.onmessage=e=>{
+        if(e.data==='clear'){conflict=true;storageState()}
+        else if(!DEVICE&&!demoTimer&&!requestedUSB&&!unsaved.length&&!conflict)recentArchive();
+        else if(requestedUSB)$('browserWarning').textContent='Another tab is recording. Export archive for combined rows.';
+      };
+    }
+  }catch{storageWarning()}
+}
+function saveData(){
+  if(!archiveDB||writing||!unsaved.length||conflict)return;
+  const batch=unsaved.slice(0,128);
+  try{
+    const tx=archiveDB.transaction(['rows','meta'],'readwrite');
+    writing=true;
+    tx.onabort=()=>{writing=false;trouble='Archive write failed. Export raw data now.';storageState()};
+    tx.oncomplete=()=>{
+      writing=false;unsaved.splice(0,batch.length);totalStored+=batch.length;trouble='';
+      channel?.postMessage('append');storageState();saveData();
+    };
+    tx.objectStore('meta').get('generation').onsuccess=e=>{
+      if((e.target.result||0)!==archiveGeneration){conflict=true;tx.abort();return}
+      for(const r of batch)tx.objectStore('rows').add(r);
+    };
+  }catch{writing=false;storageWarning()}
+}
+function rawDownload(rows,name){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({source:name==='demo'?'SIMULATED DEMO':name,
+    generated:new Date().toISOString(),rejectedCount,rows})],{type:'application/json'}));
+  a.download=name+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('archive').onclick=async()=>{
+  await archiveReady;
+  if(!archiveDB||unsaved.length||writing)return notice('Archive incomplete','Export Raw JSON now. Wait for pending writes before exporting the saved archive.');
+  const req=archiveDB.transaction('rows').objectStore('rows').getAll();
+  req.onsuccess=()=>rawDownload(legacyRows.concat(req.result),'USB-archive');
+  req.onerror=storageWarning;
+};
+$('raw').onclick=()=>rawDownload(DEVICE?{minutes:data,undated,delayed,live:wifiLive}:
+  demoTimer?data:{view:data,pending:unsaved,delayed},demoTimer?'demo':DEVICE?'board':'USB');
+async function clearBrowser(){
+  await archiveReady;
+  if(!archiveDB||writing||unsaved.length||conflict||protectHistory)return false;
+  return new Promise(resolve=>{
+    const tx=archiveDB.transaction(['rows','meta'],'readwrite');
+    const meta=tx.objectStore('meta');
+    meta.get('generation').onsuccess=e=>{
+      if((e.target.result||0)!==archiveGeneration){tx.abort();return}
+      tx.objectStore('rows').clear();meta.put(archiveGeneration+1,'generation');
+    };
+    tx.onabort=()=>resolve(false);
+    tx.oncomplete=()=>{
+      archiveGeneration++;totalStored=0;channel?.postMessage('clear');
+      data=legacyRows.slice(-LIMIT);render();resolve(true);
+    };
+  });
+}
 const CAL_DEFAULT = { v686: 2.50, v400: 3.05, v918: null };   // typical PH-4502C values; 9.18 unset
 const calOk = c => c && Number.isFinite(c.v686) && Number.isFinite(c.v400) && optionalNumber(c.v918) && (c.v918==null || (Math.abs(c.v918-c.v686)>=0.05 && (c.v918-c.v686)*(c.v400-c.v686)<0)) && Math.abs(c.v686 - c.v400) >= 0.05;
 let cal = loadJSON('ph_cal', null);
@@ -374,10 +499,30 @@ const rangeOK = p => Number.isFinite(p) && p>=0 && p<=14;
 const tick=()=>performance.now()+1;
 let clockOffset=null,clockSegment=data.at(-1)?.segment??0;
 const fresh=()=>freshAt>0 && tick()-freshAt<9000;
-const validFrame = n => n && Number.isFinite(n.ph) && Number.isFinite(n.v) && n.v>=0 && n.v<=10 &&
-  (n.temp==null || Number.isFinite(n.temp)) && Number.isFinite(n.v400) && Number.isFinite(n.v686) && calOk(n) &&
-  [n.calTemp,n.draftMid,n.draftAcid,n.calAt,n.t].every(optionalNumber) &&
-  (!n.atc || Number.isFinite(n.calTemp)) && (n.calAt==null||Math.abs(n.calAt)<=8.64e15);
+const modern=n=>n?.firmware==='1.6';
+const validFrame=n=>n && Number.isFinite(n.ph)&&Number.isFinite(n.v)&&n.v>=0&&n.v<=10&&
+  (n.temp==null||isTemp(n.temp))&&calOk(n)&&optionalFlag(n.atc)&&optionalFlag(n.storage)&&
+  (n.calTemp==null||isTemp(n.calTemp))&&(!n.atc||(isTemp(n.temp)&&isTemp(n.calTemp)))&&
+  [n.draftMid,n.draftAcid,n.calAt,n.t,n.draftTemp,n.acidTemp].every(optionalNumber)&&
+  (n.t==null||validTime(n.t))&&(n.calAt==null||validTime(n.calAt))&&
+  (n.sample==null||uint(n.sample))&&(n.token==null||typeof n.token==='string')&&
+  (!modern(n)||(isDevice(n.device)&&[n.sample,n.boot,n.revision,n.flags,n.segment,n.uptime].every(uint)&&
+    n.flags<1024&&typeof n.atc==='boolean'&&n.atc===!!(n.flags&256)&&
+    (n.acquired==null||validTime(n.acquired))&&(n.check==null||validTime(n.check))&&
+    typeof n.token==='string'&&/^\d+:\d+$/.test(n.token)&&typeof n.verified==='boolean'));
+const reasons=['No operator check','Calibration','Settling','Temperature unavailable','Flat signal','Clock unset','Extrapolated','Legacy','', 'Clock correction'];
+function reasonFor(r){
+  const why=reasons.filter((s,i)=>s&&(r.flags&(1<<i)));
+  if(!validTime(r.acquired)||!validTime(r.check)||!uint(r.revision)||!r.revision||!isDevice(r.device)||!uint(r.flags)||r.flags!==256||r.atc!==true||!isTemp(r.temp)||r.stable!==true)why.push('Unverified');
+  if(!rangeOK(r.ph))why.push('Invalid pH');
+  return [...new Set(why)].join(' · ');
+}
+let lastBoot='',retired=new Set(),lastDevice='',delayed=[],undated=[],historyId=0;
+let historyStatus='',lastSync=0,clockPrompt=false;
+function syncStatus(){
+  $('syncNote').textContent=[DEVICE?historyStatus:'',DEVICE&&lastSync?'Minute sync '+timeLabel(lastSync):'',
+    rejectedCount?rejectedCount+' rejected packets/rows':'',delayed.length?delayed.length+' delayed or out-of-order frames':''].filter(Boolean).join(' · ');
+}
 const timeLabel=t=>t?new Date(t).toLocaleString():'Unknown';
 function flat(){
   return recent.length===16 && recent.at(-1).time-recent[0].time>=28000 &&
@@ -389,7 +534,7 @@ function stable(){
   return window6.length===6 && window6[5].time-window6[0].time>=8000 &&
     Math.max(...window6.map(r=>r.v))-Math.min(...window6.map(r=>r.v))<=0.02;
 }
-const compatible=n=>['1.4','1.5'].includes(n?.firmware);
+const compatible=n=>['1.4','1.5','1.6'].includes(n?.firmware);
 function assessment(n){
   if(!n)return 'Unknown';
   if(n.draftMid!=null)return n.draftAcid==null?'Next: pH 4.01':'Next: pH 9.18';
@@ -404,46 +549,63 @@ function diagnostic(msg){
   log(new Date().toLocaleTimeString()+' '+msg);
 }
 function historyOnly(){
-  live=null; lastV=null; recent=[]; freshAt=0; lastSampleId=null;
-  boardState=null; waitingAt=0; lastT=null;
+  live=null; lastV=null; recent=[]; freshAt=0; if(!requestedUSB||!lastDevice)lastSampleId=null;
+  boardState=null; waitingAt=0; lastT=null;closeCredential();
+  if(!requestedUSB&&!DEVICE){lastBoot='';retired.clear();lastDevice=''}
+}
+function rememberDelayed(n){
+  delayed.push({device:n.device,boot:n.boot,seq:n.sample,acquired:n.acquired??n.t,received:Date.now(),
+    revision:n.revision,flags:n.flags,ph:n.ph,v:n.v,temp:n.temp,atc:n.atc,reason:'Delayed or out of order'});
+  if(delayed.length>1800){
+    delayed.shift();$('browserWarning').textContent='Delayed diagnostic buffer rolling. Export Raw JSON.';
+  }
+  syncStatus();
 }
 function receive(n){
-  if(!validFrame(n)){diagnostic('Ignored invalid sensor packet');return;}
-  if(n.sample!=null && n.sample===lastSampleId){
-    acceptBoard(n);
-    if(fresh()&&live)live={...live,ph:n.ph,v:n.v,temp:n.temp,atc:n.atc??null};
+  if(!validFrame(n)){++rejectedCount;syncStatus();return}
+  const wall=Date.now(),now=tick(),boot=n.device+'-'+n.boot;
+  if(clockOffset!==null&&Math.abs(wall-now-clockOffset)>3000){
+    $('clockWarning').textContent='Browser clock changed. Check exported dates.';
+    clockSegment++;recent=[];
+  }
+  clockOffset=wall-now;
+  if(modern(n)){
+    if(retired.has(boot)||(lastDevice&&lastDevice!==n.device)){
+      rememberDelayed(n);return;
+    }
+    if(lastBoot!==boot){
+      if(lastBoot){retired.add(lastBoot);clockSegment++;$('clockWarning').textContent='Board restarted. Recheck clock and probe.'}
+      lastBoot=boot;lastDevice=n.device;lastSampleId=null;recent=[];
+    }
+  }
+  if(n.sample!=null&&n.sample===lastSampleId){
+    if(!boardState||!modern(n)||n.token!==boardState.token)acceptBoard(n);
     render();return;
   }
+  const replay=n.sample!=null&&lastSampleId!=null&&n.sample<lastSampleId;
+  const stamp=modern(n)?n.acquired:n.t;
+  const late=stamp!=null&&Math.abs(wall-stamp)>9000;
+  if(replay||late){
+    rememberDelayed(n);
+    if(late&&!replay){acceptBoard(n);$('clockWarning').textContent='Delayed sample or clock mismatch. Check board time.';usbControls()}
+    return;
+  }
   lastSampleId=n.sample;
-  const now=tick(),wall=Date.now();
-  const offset=wall-now;
-  if(clockOffset!==null && Math.abs(offset-clockOffset)>3000){
-    const shift=Math.round(offset-clockOffset);
-    $('clockWarning').textContent='Browser clock changed by '+Math.round(shift/1000)+' s. Check exported dates.';
-    diagnostic($('clockWarning').textContent);
-    clockSegment++;
-  }
-  clockOffset=offset;
-  if(!fresh()||now-freshAt>3500) recent=[];
-  freshAt=now; attempts=0; waitingAt=0;
-  recent.push({time:now,v:n.v}); if(recent.length>16) recent.shift();
+  if(!fresh()||now-freshAt>3500)recent=[];
+  recent.push({time:now,v:n.v});if(recent.length>16)recent.shift();
   acceptBoard(n);
-  live={t:wall,segment:clockSegment,stable:stable(),atc:typeof n.atc==="boolean"?n.atc:null,ph:n.ph,v:n.v,temp:n.temp??null};
+  live={t:n.acquired??wall,acquired:n.acquired??null,received:wall,segment:n.segment??0,
+    browserSegment:clockSegment,device:n.device,boot:n.boot,seq:n.sample,uptime:n.uptime,
+    revision:n.revision,check:n.check,flags:n.flags,stable:stable(),atc:n.atc??null,
+    ph:n.ph,v:n.v,temp:n.temp??null};
+  live.reason=modern(n)?reasonFor(live):'Legacy · receipt time';
+  if(!n.acquired&&modern(n))live.reason='Clock unset · receipt time';
+  if(!stable())live.reason=live.reason||'Settling';
+  freshAt=now;attempts=0;waitingAt=0;
   setConn('ok',DEVICE?'Connected (WiFi)':'Connected (USB)');
-  if(DEVICE){wifiLive.push(live);if(wifiLive.length>1800)wifiLive.shift();render();}else addReading({...live});
+  if(DEVICE){wifiLive.push(live);if(wifiLive.length>1800)wifiLive.shift();render()}else addReading({...live});
 }
-function storageWrite(k,v){
-  try{
-    localStorage.setItem(k,JSON.stringify(v));
-    let bytes=0;
-    for(let i=0;i<localStorage.length;i++)bytes+=2*(localStorage.getItem(localStorage.key(i))||'').length;
-    trouble=bytes>4*1024*1024?'Browser storage is filling up. Export your readings.':'';
-    $('notice12').textContent=trouble;return true;
-  }catch{
-    trouble='Browser storage failed. Export now before closing the tab.';
-    $('notice12').textContent=trouble; return false;
-  }
-}
+
 $('copyLog').onclick=async()=>{
   const text=$('diag').textContent+'\n'+$('log').textContent;
   try{await navigator.clipboard.writeText(text);$('copyLog').textContent='Copied';}
@@ -463,7 +625,7 @@ function showDialog({ title, text = [], ok = 'OK', cancel = null, danger = false
     bg.querySelector('.ok').textContent = ok;
     if (cancel) bg.querySelector('.cancel').textContent = cancel;
     const field = bg.querySelector('.field');
-    if (field) { field.placeholder = input.placeholder || ''; field.value = input.value || ''; field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); close(true); } }; }
+    if (field) { if(input.secret)field.type="password"; field.placeholder = input.placeholder || ''; field.value = input.value || ''; field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); close(true); } }; }
     const last = document.activeElement;
     const close = v => { bg.remove(); document.removeEventListener('keydown', key, true); if (last && last.focus) last.focus(); resolve(v && field ? field.value.trim() : v); };
     const key = e => {
@@ -474,7 +636,7 @@ function showDialog({ title, text = [], ok = 'OK', cancel = null, danger = false
       }
     };
     bg.querySelector('.ok').onclick = () => close(true);
-    if (cancel) bg.querySelector('.cancel').onclick = () => close(false);
+    if(cancel)bg.querySelector('.cancel').onclick=()=>close(cancel==='All valid'?'explore':false);
     bg.onclick = e => { if (e.target === bg) close(false); };   // click outside = cancel
     document.addEventListener('keydown', key, true);
     document.body.appendChild(bg);
@@ -493,16 +655,16 @@ function captureValidator(which){
     const n=boardState;
     if(!fresh()||!compatible(n)||!revision||n.token?.split(':')[1]!==revision||
        JSON.stringify([n.draftMid,n.draftAcid])!==draft)throw Error('Calibration changed');
-    if(which!=='reset'&&(Math.abs(n.v-initialVoltage)>0.02||!stable()||flat()||n.v<0.5||n.v>4.5||
-       (which!=='v686'&&n.draftMid==null)||(which==='v918'&&n.draftAcid==null)))
+    if(!['reset','pause'].includes(which)&&(Math.abs(n.v-initialVoltage)>0.02||!stable()||flat()||n.v<0.5||n.v>4.5||
+       (!['verify','v686'].includes(which)&&n.draftMid==null)||(which==='v918'&&n.draftAcid==null)))
       throw Error('Signal changed');
     return n.token;
   };
 }
 async function edit(path,validate=null){
   const generation=wifiEpoch;
-  if(!compatible(boardState))throw Error('Install firmware 1.5 first');
-  const key=await showDialog({title:'Authorize Wi-Fi edit',text:['Get the Wi-Fi edit key over USB first. Only use it on a trusted network.'],input:{placeholder:'16-character key'},cancel:'Cancel',ok:'Confirm'});
+  if(!compatible(boardState))throw Error('Install firmware 1.6 first');
+  const key=await showDialog({title:'Authorize Wi-Fi edit',text:['Get the Wi-Fi edit key over USB first. Only use it on a trusted network.'],input:{secret:true,placeholder:'16-character key'},cancel:'Cancel',ok:'Confirm'});
   if(!key)return false;
   if(!DEVICE||generation!==wifiEpoch)return false;
   if(validate)path+='&token='+encodeURIComponent(validate());
@@ -511,22 +673,23 @@ async function edit(path,validate=null){
   return true;
 }
 async function api(path, opts = {}) {
-  const r = await fetch(BASE + path, { ...opts, signal: AbortSignal.timeout(4000) });
+  const r=await fetch(BASE+path,{...opts,cache:'no-store',signal:AbortSignal.timeout(path==='/api/history'?12000:4000)});
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
 // Page opened from the ESP32 itself: connect automatically
 async function initDevice() {
-  try { await api('/api/now'); } catch { return; }       // not on an ESP32: stay in USB/demo mode
+  try{if(!validFrame(await api('/api/now'))||requestedUSB||pendingOpen||demoTimer)return}catch{return}
   $('btnPick').style.display = 'none';
   startWifi('');
 }
 async function startWifi(base) {
-  saveData();wifiLive=[];historyOnly(); const epoch=++wifiEpoch; BASE = base; DEVICE = true; waitingAt=tick(); deviceInfo=location.host;
-  stopDemo();
+  if(requestedUSB||port||unsaved.length)return;
+  stopDemo();wifiLive=[];historyOnly();const epoch=++wifiEpoch;BASE=base;DEVICE=true;waitingAt=tick();deviceInfo=location.host;
+  historyStatus='Waiting for minute history';lastSync=0;
   $('btnPick').style.display = $('btnDemo').style.display = 'none';
   $('btnWifi').innerHTML = 'Disconnect'; $('btnWifi').hidden = false;
-  data.length = 0;
+  data=[];
   const current=()=>DEVICE&&epoch===wifiEpoch;
   await pollNow();
   if(!current())return;
@@ -538,7 +701,7 @@ function stopWifi() {
   historyOnly();++wifiEpoch;deviceInfo='';
   wifiTimers.forEach(clearInterval); wifiTimers = [];
   DEVICE = false; BASE = ''; live = null; lastV = boardState = null; showUndated([]);
-  data.length = 0; loadData().forEach(r => data.push(r));   // back to this browser's readings
+  data=[];recentArchive();historyStatus='';lastSync=0;syncStatus();
   cal = loadJSON('ph_cal', null); if (!calOk(cal)) cal = { ...CAL_DEFAULT }; cal = { ...CAL_DEFAULT, ...cal };
   $('btnPick').style.display = $('btnDemo').style.display = '';
   $('btnWifi').hidden = true;
@@ -548,14 +711,16 @@ function stopWifi() {
 $('btnWifi').onclick = async () => {
   if (DEVICE) return stopWifi();
   if (requestedUSB || port) return notice('USB is active','Disconnect USB first.');
+  if(unsaved.length)return notice('Export first','USB data has not been saved.');
   let addr = await showDialog({
     title: 'Connect over WiFi', icon: 'wifi', ok: 'Connect', cancel: 'Cancel',
-    text: ['In the field: join the ESP32\'s own WiFi "pH-Monitor" (password phmonitor), then use 192.168.4.1. Easiest is to open http://192.168.4.1 straight in the browser.',
+    text:['Join pH-Monitor using Show Wi-Fi password over USB. Open http://192.168.4.1 directly for offline use.',
            'On normal WiFi: type the address the ESP32 printed in the Serial Monitor (e.g. 192.168.1.42).'],
     input: { placeholder: '192.168.1.42', value: readSaved('ph_wifi') || '' }
   });
   if (!addr) return;
   addr = addr.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  if(!/^(?:[a-z0-9-]+\.)*[a-z0-9-]+(?::[0-9]{1,5})?$/i.test(addr))return notice('Invalid host');
   try{localStorage.setItem('ph_wifi',addr)}catch{storageWarning()}
   location.href = 'http://' + addr + '/';   // the ESP32 serves this dashboard itself; an https page can't fetch an http address
 };
@@ -566,11 +731,12 @@ async function pollNow(){
     const n=await api('/api/now');
     if(!DEVICE||epoch!==wifiEpoch||id<=wifiAccepted)return;
     wifiAccepted=id;
-    if(validFrame(n)&&(!n.t||n.t<1.6e12)){
-      try{await api('/api/time?t='+Date.now(),{method:'POST'})}catch{diagnostic('Clock initialization failed')}
-      if(!DEVICE||epoch!==wifiEpoch||id!==wifiAccepted)return;
-    }
     receive(n);
+    if(validFrame(n)&&!n.t&&!clockPrompt){
+      clockPrompt=true;
+      if(await showDialog({title:'Initialize board clock?',text:[timeLabel(Date.now()),'Check this time before dating readings.'],cancel:'Cancel'})&&DEVICE&&epoch===wifiEpoch)
+        await api('/api/time?t='+Date.now(),{method:'POST'});
+    }
   }catch(e){if(DEVICE&&epoch===wifiEpoch)diagnostic('WiFi poll failed '+e.message);}
 }
 function acceptBoard(n) {
@@ -580,30 +746,53 @@ function acceptBoard(n) {
   checkCal();
 }
 function showUndated(rows) {
-  const link = $('undatedDownload');
+  undated=rows;
+  const link=$('undatedDownload');
   if (link.hasAttribute('href')) URL.revokeObjectURL(link.href);
   link.removeAttribute('href');
   untimedCount = rows.length;
   $('undated').hidden = !rows.length;
   if (!rows.length) return;
   $('undatedInfo').textContent = rows.length + ' samples lack a reliable date. They are excluded from the timed chart and report.';
-  const csv = ['Order,pH,Volts,Temperature_C', ...rows.map((r,i) => [i+1, ...r.slice(1)].join(','))];
+  const csv=['Order,pH,Volts,Temperature_C,Device,Boot,Sequence,Revision,Flags,Segment,Uptime,Check_ms',
+    ...rows.map((r,i)=>[i+1,...r.slice(1)].join(','))];
   link.href = URL.createObjectURL(new Blob([csv.join('\r\n')], {type:'text/csv'}));
 }
-async function pollHistory() {
-  try {
-    const epoch=wifiEpoch; const records=await api('/api/history');
-    const h=records.filter(r=>Array.isArray(r)&&optionalNumber(r[0])&&(r[0]==null||Math.abs(r[0])<=8.64e15)&&Number.isFinite(r[1])&&optionalNumber(r[2])&&optionalNumber(r[3]));
-    if(h.length!==records.length)diagnostic('Skipped invalid board history.');
-    if(epoch!==wifiEpoch)return;
-    if (!DEVICE) return;
-    const dated = r => Number.isFinite(r[0]) && r[0] >= 1.6e12;
-    showUndated(h.filter(r => !dated(r)));
-    data.length = 0;
-    h.filter(dated).sort((a,b) => a[0]-b[0]).forEach(r =>
-      data.push({ minute:true,t: r[0], ph: r[1], v: r[2], temp: r[3] ?? null }));
-    render();
-  } catch { if(DEVICE)setConn('warn', 'History unavailable • retrying'); }
+function validMinute(r){
+  return Array.isArray(r)&&(r.length===4||r.length===12)&&
+    (r[0]==null||validTime(r[0]))&&Number.isFinite(r[1])&&
+    (r[2]==null||Number.isFinite(r[2])&&r[2]>=0&&r[2]<=10)&&
+    (r[3]==null||isTemp(r[3]))&&(r.length===4||
+      (isDevice(r[4])&&r.slice(5,11).every(uint)&&r[8]<1024&&
+      (r[11]==null||validTime(r[11]))&&(!(r[8]&256)||isTemp(r[3]))));
+}
+async function pollHistory(){
+  const epoch=wifiEpoch,id=++historyId;
+  const obsolete=()=>!DEVICE||epoch!==wifiEpoch||id<historyId;
+  try{
+    const records=await api('/api/history');
+    if(obsolete())return;
+    if(!Array.isArray(records))throw Error('Missing history');
+    const h=records.filter(r=>validMinute(r)&&(r.length===4||!lastDevice||r[4]===lastDevice));
+    if(h.length!==records.length){rejectedCount+=records.length-h.length;if(!h.length)throw Error('Invalid history')}
+    const seen=new Set(),rows=[];
+    let part=0;
+    for(const [order,r] of h.entries()){
+      if(!r[0])continue;
+      const [t,ph,v,temp,device,boot,seq,revision,flags,segment,uptime,check]=r;
+      const legacy=r.length===4||!!(flags&128);
+      const row={minute:true,order,t,acquired:t,ph,v,temp,device,boot,seq,revision,flags,segment,uptime,check,
+        stable:legacy?null:!(flags&20),atc:legacy?null:!!(flags&256)};
+      const key=legacy?'time'+t:[device,boot,seq].join('/');
+      if(rows.length&&t<=rows.at(-1).t){part++;$('clockWarning').textContent='Board time repeated or reversed. Check acquisition order.'}
+      row.browserSegment=part;
+      row.reason=seen.has(key)?'Duplicate':legacy?'Legacy · unverified':reasonFor(row);
+      seen.add(key);rows.push(row);
+    }
+    showUndated(h.filter(r=>!r[0]));
+    data=rows;lastSync=Date.now();historyStatus=h.length===records.length?'':'Incomplete history';
+    syncStatus();render();
+  }catch{if(!obsolete()){historyStatus='Minute history stale or unavailable · retrying';syncStatus()}}
 }
 
 // ---------- Conversion ----------
@@ -624,19 +813,25 @@ function phToVolt(ph) { return cal.v686 + (ph - 6.86) / (ph > 6.86 ? slopeHi() :
 // Accepts lines like: "V=2.531"  "V=2.531,T=24.5"  "pH=6.91"  or just "2.531" (treated as volts)
 function handleLine(line) {
   line = line.trim(); if (!line) return;
-  if(line.includes('KEY=')){
-    const key=line.split('KEY=').pop();
-    notice('Wi-Fi edit key',/^[0-9a-f]{16}$/.test(key)?key:'Key unavailable. Check device storage.');
+  if(/KEY=|password/i.test(line)){
+    if(port&&!DEVICE&&fresh()&&credentialRequest&&tick()<credentialRequest.until&&
+       line.startsWith(credentialRequest.prefix)){
+      const value=line.slice(credentialRequest.prefix.length);
+      const ap=credentialRequest.prefix==='APKEY=';
+      credentialRequest=null;
+      if(/^[0-9a-f]{16}$/.test(value))showCredential(value,ap);
+      else notice('Credential unavailable','Check device storage.');
+    }
     return;
   }
-  log(line);
+  if(!line.startsWith('MON='))log(/^CAL_|^CLOCK/.test(line)?line.split('=')[0]:'Serial status');
   if(line==='CAL_OK'){diagnostic('Capture accepted by monitor');return;}
   if(line==='CLOCK_ERROR')return notice('Clock update failed','Check your computer clock and reconnect.');
   if (line === 'CAL_ERROR') { notice('Calibration was not saved', 'Retry once stable. The sample may have changed. Check buffer order, clock and storage.'); return; }
   if (line.startsWith('MON=')) {
     let n;
-    try { n = JSON.parse(line.slice(4)); } catch { return; }
-    if (!port || !validFrame(n)) return diagnostic('Invalid MON frame');
+    try{n=JSON.parse(line.slice(4))}catch{++rejectedCount;syncStatus();return}
+    if(!port||!validFrame(n)){++rejectedCount;syncStatus();return}
     if (n.t == null) {
       sendUsb('TIME=' + Date.now()).catch(() => { diagnostic('USB clock initialization failed'); });
     }
@@ -654,14 +849,11 @@ function handleLine(line) {
 }
 
 function addReading(r) {
-  if(!demoTimer)dirtyHistory=true;
+  if(!demoTimer){unsaved.push(r);saveData()}
   data.push(r);
-  if (data.length > 20000) data.shift();
-  if (tick() - lastSave > 30000) saveData();
+  if(data.length>LIMIT)data.shift();
   render();
 }
-let lastSave = -Infinity, dirtyHistory=false;
-function saveData() { if (!DEVICE && !demoTimer && !protectHistory && dirtyHistory) { if(storageWrite('ph_data',data))dirtyHistory=false; lastSave = tick(); } }
 addEventListener('pagehide', saveData);
 addEventListener('visibilitychange', () => { if (document.hidden) saveData(); });
 
@@ -677,8 +869,17 @@ $('pickUsb').onclick = () => { connMenu(false); $('btnConnect').onclick(); };
 $('pickWifi').onclick = () => { connMenu(false); $('btnWifi').onclick(); };
 // ESP Web Tools flashes firmware/manifest.json from the browser; only works on the https website, not on the ESP32's own page
 if (!window.isSecureContext || !('serial' in navigator)) $('pickFlash').hidden = true;
-else import('https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module').catch(() => { $('pickFlash').hidden = true; });
-$('pickFlash').onclick = () => { connMenu(false); $('flashGo').click(); if (!doneTimer) doneTimer = setInterval(fixDone, 300); };
+$('pickFlash').onclick=async()=>{
+  connMenu(false);
+  try{
+    await import('https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module');
+    if(requestedUSB||port||DEVICE)return;
+    if(!navigator.userActivation.isActive)return notice('Installer ready','Choose Install firmware again to authorize the USB port.');
+    $('flashGo').click();
+    clearInterval(doneTimer);doneTimer=setInterval(fixDone,300);
+    setTimeout(()=>{clearInterval(doneTimer);doneTimer=null},120000);
+  }catch{notice('Installer unavailable','Internet access is needed for installation.')}
+};
 let doneTimer = null;
 // Installer "done" screen: green check instead of 🎉, no Next button, click outside to go to the dashboard
 function fixDone() {
@@ -702,21 +903,100 @@ addEventListener('keydown', e => { if (e.key === 'Escape') connMenu(false); });
 
 // ---------- Web Serial ----------
 let usbTask=null;
-$('getKey').onclick=async()=>{
-  try{await sendUsb('EDITKEY');}catch{notice('Connect over USB','Reconnect and try again.')}
-};
+let credentialRequest=null;
+function closeCredential(){
+  credentialRequest=null;
+  $('credential')?.remove();
+}
+// Offline byte-mode QR, version 3-L, one block, fixed mask zero.
+function wifiQR(canvas,password){
+  const bytes=new TextEncoder().encode('WIFI:T:WPA;S:pH-Monitor;P:'+password+';;');
+  const bits=[],put=(v,n)=>{while(n)bits.push(v>>--n&1)};
+  put(4,4);put(bytes.length,8);bytes.forEach(x=>put(x,8));put(0,4);
+  const words=[];
+  while(bits.length)words.push(bits.splice(0,8).reduce((x,y)=>2*x+y,0));
+  for(let i=0;words.length<55;i++)words.push(i%2?17:236);
+  function mul(x,y){
+    let z=0;
+    for(;y;y>>=1){if(y&1)z^=x;x=(x<<1)^((x&128)?285:0)}
+    return z;
+  }
+  let poly=[1],root=1;
+  for(let i=0;i<15;i++){
+    const next=[...poly,0];
+    poly.forEach((x,j)=>next[j+1]^=mul(x,root));
+    poly=next;root=mul(root,2);
+  }
+  const ecc=Array(15).fill(0);
+  for(const x of words){
+    const factor=x^ecc.shift();ecc.push(0);
+    ecc.forEach((v,i)=>ecc[i]=v^mul(poly[i+1],factor));
+  }
+  words.concat(ecc).forEach(x=>put(x,8));
+  const n=29,m=Array.from({length:n},()=>Array(n));
+  for(let i=0;i<n;i++)m[6][i]=m[i][6]=1-i%2;
+  for(const [x,y] of [[3,3],[25,3],[3,25],[22,22]]){
+    const a=x===22?2:4;
+    for(let i=-a;i<=a;i++)for(let j=-a;j<=a;j++){
+      const d=Math.max(Math.abs(i),Math.abs(j));
+      if(m[y+j]&&x+i>=0&&x+i<n)m[y+j][x+i]=+(a===2?d!==1:d!==2&&d!==4);
+    }
+  }
+  const fmt=i=>(0x77c4>>i)&1;
+  for(let i=0;i<15;i++){
+    if(i<8)m[i<6?i:i+1][8]=fmt(i);else m[8][i===8?7:14-i]=fmt(i);
+    if(i<8)m[8][28-i]=fmt(i);else m[14+i][8]=fmt(i);
+  }
+  m[21][8]=1;
+  let k=0,up=true;
+  for(let x=28;x>0;x-=2){
+    if(x===6)x--;
+    for(let j=0;j<n;j++)for(let a=x;a>x-2;a--){
+      const y=up?28-j:j;
+      if(m[y][a]===undefined)m[y][a]=(bits[k++]||0)^((a+y)%2===0);
+    }
+    up=!up;
+  }
+  canvas.width=canvas.height=259;
+  const g=canvas.getContext('2d');g.fillStyle='white';g.fillRect(0,0,259,259);
+  g.fillStyle='black';m.forEach((row,y)=>row.forEach((v,x)=>{if(v)g.fillRect(28+x*7,28+y*7,7,7)}));
+}
+function showCredential(value,ap){
+  if(!port||DEVICE)return;
+  closeCredential();
+  const box=document.createElement('div');box.className='modal-bg';box.id='credential';
+  box.innerHTML='<div class="modal" role="dialog" aria-modal="true"><h3></h3><code></code><canvas hidden></canvas><div class="actions"><button>Copy</button><button>QR code</button><button>Close</button></div></div>';
+  box.querySelector('h3').textContent=ap?'pH-Monitor Wi-Fi password':'Wi-Fi edit key';
+  box.querySelector('code').textContent=value;
+  const [copy,qr,close]=box.querySelectorAll('button');
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(value);copy.textContent='Copied'}catch{copy.textContent='Select text manually'}};
+  qr.hidden=!ap;qr.onclick=()=>{const c=box.querySelector('canvas');c.hidden=!c.hidden;if(!c.hidden)wifiQR(c,value)};
+  close.onclick=closeCredential;box.onkeydown=e=>{if(e.key==='Escape')closeCredential()};
+  document.body.append(box);close.focus();setTimeout(()=>box.remove(),60000);
+}
+async function requestCredential(ap){
+  if(!port||DEVICE||!fresh())return;
+  credentialRequest={prefix:ap?'APKEY=':'KEY=',until:tick()+5000};
+  try{await sendUsb(ap?'APKEY':'EDITKEY')}catch{closeCredential();notice('Reconnect USB')}
+}
+$('password').onclick=()=>requestCredential(true);
+$('getKey').onclick=()=>requestCredential(false);
 $('setClock').onclick=async()=>{
   const epoch=wifiEpoch,run=usbRun;
   if(!await showDialog({title:'Correct board clock?',text:['Board: '+timeLabel(boardState?.t),'Browser: '+timeLabel(Date.now()),'This changes future timestamps. Earlier dated readings stay unchanged.'],ok:'Correct clock',cancel:'Cancel'}))return;
-  if(!fresh()||epoch!==wifiEpoch||run!==usbRun)return;
+  if(!boardState||epoch!==wifiEpoch||run!==usbRun)return;
   try{
     if(DEVICE){if(await edit('/api/time?correct=1'))await pollNow()}
     else await sendUsb('SETTIME='+Date.now());
   }catch{notice('Clock update failed','Check the connection and edit key.')}
 };
 function usbControls(){
-  $('setClock').hidden=!fresh()||!compatible(boardState);
-  $('getKey').hidden=!port||!compatible(boardState);
+  $('setClock').hidden=!compatible(boardState);
+  $('getKey').hidden=!port||DEVICE||!fresh()||!compatible(boardState);
+  $('password').hidden=!port||DEVICE||!fresh()||!modern(boardState);
+  $('verify').hidden=!fresh()||!modern(boardState)||boardState.verified;
+  $('pause').hidden=!fresh()||!modern(boardState)||!boardState.verified;
+  $('archive').hidden=DEVICE||!!demoTimer;
   $('disconnect').hidden=!requestedUSB;
   $('retry').hidden=!(selectedPort||DEVICE);
   $('pickFlash').disabled=!!(requestedUSB||port);
@@ -780,7 +1060,7 @@ $('btnConnect').onclick=async()=>{
   try{
     // Keep the chooser directly inside the user gesture. Never pick getPorts()[0].
     const chosen=await navigator.serial.requestPort();
-    stopDemo(); await stopUSB();selectedPort=chosen;attempts=0;openUSB();
+    await archiveReady;stopDemo();await stopUSB();selectedPort=chosen;attempts=0;openUSB();
   }catch(e){if(e.name!=='NotFoundError')diagnostic(e.message)}
   finally{pendingOpen=false;}
 };
@@ -794,7 +1074,7 @@ setInterval(()=>{
   if((requestedUSB||DEVICE)&&age>=9000&&(freshAt||waitingAt)){
     diagnostic('No fresh readings for 9 seconds');
     setConn('warn','No live data · retrying');
-    freshAt=0;waitingAt=tick();recent=[];render();
+    closeCredential();freshAt=0;waitingAt=tick();recent=[];render();
     if(port&&reader)reader.cancel().catch(()=>{});
   }
 },500);
@@ -834,13 +1114,32 @@ async function capture(which) {
   if (lastV == null) { notice('No reading yet', 'Connect the ESP32 (or start the Demo) so there is a probe voltage to capture.'); return; }
   if(!demoTimer){
     const n=boardState;
-    if(!compatible(n))return notice('Update required','Install firmware 1.5 for a new calibration.');
+    if(!compatible(n))return notice('Update required','Install firmware 1.6 for a new calibration.');
     if(which!=='v686' && n.draftMid==null || which==='v918' && n.draftAcid==null)
       return notice('Capture in order','Start with 6.86, then 4.01, then 9.18. Finish within 30 minutes.');
     if(flat() || lastV<0.5 || lastV>4.5)return notice('Check probe response','Flat signal or voltage out of range. Verify the probe and wiring.');
     if(!stable())return notice('Wait for a stable signal','Let the voltage settle before capturing.');
     if(which==='v918' && assessment({...n,draftMid:null,v686:n.draftMid,v400:n.draftAcid,v918:lastV})==='Check voltages')
       return notice('Check buffer voltages','The slopes do not agree. Verify the buffers and probe.');
+    if(modern(n)&&!isTemp(n.temp))return notice('Temperature required','Wait for a valid conversion.');
+    if(which==='v918'){
+      const direction=n.draftAcid>n.draftMid?'falls':'rises';
+      if(modern(n)){
+        const answer=await showDialog({title:'Check probe polarity',text:[
+          'From an independent test, does voltage rise or fall as pH increases? Type rise or fall. Do not guess.'],
+          input:{placeholder:'rise or fall'},ok:'Check',cancel:'Cancel'});
+        if(!answer)return;
+        if(answer.toLowerCase()!==direction.slice(0,-1))return notice('Polarity mismatch','Check buffer identity and wiring before capturing.');
+        if(n.token.split(':')[1]!==boardState?.token?.split(':')[1])return notice('Calibration changed','Check the new set.');
+      }
+      const reversal=(n.v400-n.v686)*(n.draftAcid-n.draftMid)<0&&n.calMask===7;
+      const validate=captureValidator(which);
+      if(!await showDialog({title:'Confirm buffer order',text:[
+        'Voltage '+direction+' as pH rises.'+(reversal?' POLARITY REVERSED from the saved set.':''),
+        'Confirm that you independently checked the polarity and used 6.86, 4.01 then 9.18. Software cannot identify the buffers.'],
+        ok:'Order checked',cancel:'Cancel',danger:true}))return;
+      try{validate()}catch{return notice('Signal changed','Retry capture.')}
+    }
     return saveCal(which);
   }
   const others = ['v686', 'v400', 'v918'].filter(k => k !== which && cal[k] != null).map(k => cal[k]);
@@ -880,7 +1179,16 @@ async function saveCal(which) {
   } else if (demoTimer) cal[which] = lastV;
   render();
 }
-$('cap686').onclick = () => capture('v686');
+$('verify').onclick=async()=>{
+  const validate=captureValidator('verify');
+  if(!await showDialog({title:'Independent check',text:[
+    'First test a separate known solution against documented limits. Check temperature, buffer identity and polarity.',
+    'Move to the field sample BEFORE confirming. Wait until settled, then confirm. Pause before any further buffer work.'],
+    cancel:'Cancel',ok:'Check passed',danger:true}))return;
+  try{validate();await saveCal('verify')}catch{notice('Check changed','Wait for a stable reading.')}
+};
+$('pause').onclick=()=>saveCal('pause');
+$('cap686').onclick=()=>capture('v686');
 $('cap400').onclick = () => capture('v400');
 $('cap918').onclick = () => capture('v918');
 $('calReset').onclick = async () => {
@@ -892,21 +1200,34 @@ $('calReset').onclick = async () => {
 // ---------- Buttons ----------
 $('btnClear').onclick = async () => {
   if(demoTimer){data=[];render();return;}
+  const originEpoch=wifiEpoch;
   if (!await showDialog({ title: 'Delete all readings?', icon: 'trash', danger: true, ok: 'Delete', cancel: 'Cancel',
-    text: ['This removes all ' + (data.length + untimedCount) + ' readings' + (DEVICE ? ' stored on the ESP32.' : ' saved in this browser.'), "Open a Report first if you want to keep them. This can't be undone."] })) return;
-  if (DEVICE) { try { if(await edit('/api/clear')){wifiLive=[];return pollHistory();}return; } catch { return notice('Could not clear history', 'Check the Wi-Fi edit key, firmware version and storage.'); } }
-  if(!removeSaved('ph_data'))return notice('Clear failed','Browser storage is unavailable. Readings are still in memory.');
-  protectHistory=false;dirtyHistory=false;data.length=0;render();
+    text:[DEVICE?'Clear active board history? Legacy and recovery files remain.':'Clear ALL saved v1.6 USB rows on this origin, including older rows outside this view? v1.5 data remains.',
+      'Export raw data and archives first. This cannot be undone.'] }))return;
+  if(originEpoch!==wifiEpoch)return;
+  if(DEVICE){
+    try{
+      if(await edit('/api/clear')&&DEVICE&&originEpoch===wifiEpoch){
+        ++historyId;wifiLive=[];data=[];showUndated([]);lastSync=0;render();await pollHistory();
+      }
+    }catch{notice('Clear not confirmed','Refresh history before retrying.')}
+    return;
+  }
+  if(!await clearBrowser())notice('Archive busy or unavailable','Export raw data before closing.');
 };
 // ---------- Exports ----------
 const pad = n => String(n).padStart(2, '0');
 const fmtDate = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const fmtTime = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 function alertLevels() { return { th: ALERT_LO, hi: ALERT_HI }; }
-async function needData() { if (!data.length) { await notice('No readings yet', 'Connect the ESP32 or start the Demo first, then make a report.'); return false; } return true; }
+
 
 // Report: a styled page with summary, chart and table - print it or save as PDF
-$('btnReport').onclick = () => openReport();
+$('btnReport').onclick=async()=>{
+  if(!data.length)return notice('No dated rows','Use Raw JSON for live and undated data.');
+  if(demoTimer)return openReport(data,true);
+  const checked=await showDialog({title:'Report scope',text:['Operator-checked excludes unverified rows. All valid is exploratory and may include buffers. Raw JSON preserves exclusions.'],ok:'Operator-checked',cancel:'All valid'});
+  if(checked)return openReport(data,checked==='explore');
+};
 function compensation(rows){
   const on=rows.filter(r=>r.atc===true).length,off=rows.filter(r=>r.atc===false).length;
   if(!on&&!off)return 'Unknown';
@@ -914,20 +1235,29 @@ function compensation(rows){
   if(off===rows.length)return 'Off';
   return 'Mixed ('+on+' on, '+off+' off, '+(rows.length-on-off)+' unknown)';
 }
-async function openReport(historyRows=data) {
-  const rows=historyRows;
-  if(!rows.length)return notice('No samples','Wait for a reading first.');
-  const data=chronological(rows.filter(r=>validRow(r)&&rangeOK(r.ph))), excluded=rows.length-data.length;
-  if(!data.length)return notice('No valid pH readings','All samples are outside 0–14. Check the probe and calibration.');
-  const details={source:demoTimer?'SIMULATED DEMO':DEVICE?'Board history':'Browser history',
+async function openReport(historyRows=data,exploratory=false){
+  const keys=new Set();
+  const rows=historyRows.map((r,i)=>{
+    const key=[r.device,r.boot,r.seq].join('/');
+    const duplicate=r.device&&r.boot!=null&&r.seq!=null&&keys.has(key);
+    keys.add(key);
+    return {...r,order:r.order??i,reason:duplicate?'Duplicate':r.reason||(demoTimer?'Simulated':reasonFor(r))};
+  });
+  const data=chronological(rows.filter(r=>validRow(r)&&rangeOK(r.ph)&&(exploratory||(!r.reason&&!reasonFor(r)))));
+  const excluded=rows.length-data.length;
+  if(!data.length)return notice('No eligible rows','Use Raw JSON for reasons or All valid for exploratory analysis.');
+  const scope=demoTimer?'SIMULATED DEMO':exploratory?'Exploratory (may include buffers)':'Operator-checked';
+  const details={source:demoTimer?'SIMULATED DEMO':DEVICE?'Board minute log':'USB browser view',scope,
     connection:demoTimer?'Demo':DEVICE?'Wi-Fi':'USB',compensation:compensation(data),
-    calibration:'Unknown',clockChanged:rows.some((r,i)=>r?.segment>0||(i&&r?.t<rows[i-1]?.t))};
+    calibration:'See per-row revision',zone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+    sync:DEVICE?historyStatus+' '+timeLabel(lastSync):'',rejectedCount,undatedCount:DEVICE?undated.length:0,
+    clockChanged:rows.some((r,i)=>r.segment>0||r.browserSegment>0||(i&&r.t<=rows[i-1].t))};
   const title=demoTimer?'Demo · simulated readings':'Freshwater pH Report';
   const summary=[
-    details.source+' · Historical calibration unknown · Temperature compensation '+details.compensation,
-    excluded+' invalid readings excluded · pH alone cannot confirm water safety.',
-    'Summary and chart include all valid readings. Filters apply to the table and exported rows.',
-    details.clockChanged?'Clock changed during recording. Check timestamps.':''
+    scope+' · '+details.source+' · '+details.zone+' · Global compensation '+details.compensation,
+    excluded+' excluded from '+rows.length+' dated rows · '+details.undatedCount+' undated · '+rejectedCount+' rejected inputs. '+details.sync,
+    'Chart and sample statistics cover this scope. Filters apply to exported rows. No water safety determination.',
+    details.clockChanged?'Time discontinuity. Inspect order and segments.':''
   ].filter(Boolean);
   const escaped=x=>x.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const { th, hi } = alertLevels();
@@ -937,10 +1267,10 @@ async function openReport(historyRows=data) {
   const phs = data.map(r => r.ph), n = phs.length;
   const avg = phs.reduce((a, b) => a + b, 0) / n;
   const count = f => data.filter(f).length;
-  const pct = k => (k / n * 100).toFixed(0) + '%';
+  const pct=k=>k+'/'+n+' · '+(k>0&&k/n<0.0001?'<0.01':k<n&&k/n>0.9999?'>99.99':(100*k/n).toFixed(2))+'%';
   const safe = count(r => r.ph >= th && r.ph <= hi);
   const first = data[0].t, last = data[n - 1].t;
-  const rowsJson = JSON.stringify(data.map(r => [r.t, r.ph, r.v, r.temp,r.stable??null,r.atc??null])).replaceAll('<','\\u003c');
+  const rowsJson = JSON.stringify(data.map(r => [r.t, r.ph, r.v, r.temp,r.stable??null,r.atc??null,r.order,r.device,r.boot,r.seq,r.revision,r.segment,r.browserSegment,r.check,r.reason||"",r.received,r.acquired,r.uptime,r.flags])).replaceAll('<','\\u003c');
 
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>pH report ${fmtDate(first)}</title><style>
     :root { --bg:#111315; --card:#17191c; --text:#e8eaed; --text-2:#a7adb4; --muted:#838a92; --border:rgba(232,236,240,.08); --row:rgba(232,236,240,.06); --stripe:transparent;
@@ -957,17 +1287,16 @@ async function openReport(historyRows=data) {
     @media (max-width:640px) { .stats { grid-template-columns:repeat(2, 1fr); } }
     .stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
     .stat .k { font-size:13px; color:var(--text-2); }
-    .stat .v { font-size:24px; font-weight:500; margin-top:8px; font-variant-numeric:tabular-nums; }
+    .stat .v { font-size:18px; font-weight:500; margin-top:8px; font-variant-numeric:tabular-nums; } .stat{min-width:0;overflow-wrap:anywhere}
     .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
     img { width:100%; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; box-sizing:border-box; margin-bottom:8px; display:block; }
-    .legend { font-size:12px; color:var(--muted); margin-bottom:24px; }
     h2 { font-size:16px; font-weight:500; margin:24px 0 8px; }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     th { text-align:left; font-size:12px; font-weight:500; color:var(--muted); border-bottom:1px solid var(--border); padding:8px; }
     td { height:36px; padding:0 8px; border-bottom:1px solid var(--row); font-variant-numeric:tabular-nums; }@media (hover:hover) { tbody tr:hover td { background:var(--hover); } }
     .num { text-align:right; font-variant-numeric:tabular-nums; } th.num { text-align:right; }
     .pill { display:inline-flex; align-items:center; gap:8px; font-size:13px; }
-    .pill.ok, .pill.warn, .pill.bad, .pill.drink { color:var(--text-2); } .pill.drink::before { background:var(--accent); }
+    .pill.ok,.pill.warn,.pill.bad{color:var(--text-2)}
     .pill::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--muted); }
     .pill.ok::before { background:var(--ok); } .pill.warn::before { background:var(--warn); } .pill.bad::before { background:var(--bad); }
     .tools { position:absolute; top:36px; right:24px; display:flex; gap:8px; }
@@ -1057,7 +1386,7 @@ async function openReport(historyRows=data) {
         </button>
       </div>
     </div>
-    <p class="count" id="count"></p>
+    <p class="count" id="count"></p><p id="filtered"></p><p id="progress" role="status"></p><button id="cancelPdf" hidden>Cancel PDF</button>
     <div class="tscroll" tabindex="0" role="region" aria-label="Readings table"><table><thead><tr><th data-col="0">Date</th><th data-col="0">Time</th><th class="num" data-col="1">pH</th><th>Status</th><th class="num" data-col="2">Voltage (V)</th><th class="num" data-col="3">Temp (°C)</th></tr></thead>
     <tbody id="rows"></tbody></table></div>
     <script>
@@ -1152,7 +1481,11 @@ async function openReport(historyRows=data) {
                  '<td class="num">' + (r[2] != null ? r[2].toFixed(3) : '–') + '</td>' +
                  '<td class="num">' + (r[3] != null ? r[3].toFixed(1) : '–') + '</td></tr>';
         }).join('') : '<tr class="empty"><td colspan="6">No readings with this status</td></tr>';
-        shown = list;
+        shown=list;
+        const inside=list.filter(r=>r[1]>=TH&&r[1]<=HI).length;
+        $('filtered').textContent='Filtered rows '+list.length+' · within '+inside+' · outside '+(list.length-inside)+
+          ' · sample mean '+(list.length?(list.reduce((s,r)=>s+r[1],0)/list.length).toFixed(3):'—')+
+          ' · ATC '+(${compensation.toString()})(list.map(r=>({atc:r[5]})));
         $('count').textContent = f === 'all' ? 'Showing all ' + rows.length + ' readings' : 'Showing ' + list.length + ' of ' + rows.length + ' readings';
         if(list.length>300)$('count').textContent='Preview 300 of '+list.length+' · downloads include all matching rows';
         $('dir').classList.toggle('desc', !asc);
@@ -1164,7 +1497,9 @@ async function openReport(historyRows=data) {
       $('dir').onclick = () => { asc = !asc; spin += 180; $('dir').querySelector('svg').style.transform = 'rotate(' + spin + 'deg)'; drawTable(); };
       drawTable();
 
-      // ----- Download PDF: draws A4 pages on canvases and wraps them in a small PDF (no library, works offline) -----
+      // Only rasterize the chart page.
+      let cancelled=false;
+      $('cancelPdf').onclick=()=>cancelled=true;
       async function pdfPages() {
         const pdfRows=shown.slice(),pdfFilter=filterVal;
         const W = 1240, H = 1754, M = 90, out = [];          // A4 at 150 dpi
@@ -1195,31 +1530,34 @@ async function openReport(historyRows=data) {
           box(x, y, bw, 110);
           g.fillStyle = '#656d76'; font('600', 17); g.fillText(st.querySelector('.k').textContent.toUpperCase(), x + 20, y + 38);
           g.fillStyle = v.classList.contains('ok') ? '#1a7f37' : v.classList.contains('warn') ? '#9a6700' : '#1f2328';
-          font('700', 38); g.fillText(v.textContent, x + 20, y + 88);
+          font('700',26);g.fillText(v.textContent,x+12,y+88,bw-24);
         });
         y += 140;
         const im = $('chart'), cw = W - 2 * M, ch = cw * im.naturalHeight / im.naturalWidth;
         g.drawImage(im, M, y, cw, ch); box(M, y, cw, ch); y += ch + 70;
-        g.fillStyle = '#1f2328'; font('700', 28); g.fillText('Readings · '+(pdfFilter==='all'?'All':pdfFilter)+' ('+pdfRows.length+' of '+rows.length+')', M, y); y += 10;
-        const cols = [[M, 'left'], [M + 200, 'left'], [M + 470, 'right'], [M + 510, 'left'], [W - M - 190, 'right'], [W - M, 'right']];
-        const cell = (t, i) => { g.textAlign = cols[i][1]; g.fillText(t, cols[i][0], y); g.textAlign = 'left'; };
-        const head = () => { y += 34; g.fillStyle = '#0969da'; font('600', 18);
-          ['DATE', 'TIME', 'PH', 'STATUS', 'VOLTAGE (V)', 'TEMP (°C)'].forEach(cell); y += 14; g.fillStyle = '#d0d7de'; g.fillRect(M, y, cw, 2); };
-        head();
-        for (const r of pdfRows) {
-          if (y + 40 > H - M) { await flush(); newPage(); head(); }
-          y += 40; const s = status(r[1]);
-          g.fillStyle = '#1f2328'; font('400', 20); y -= 13;
-          cell(fmtD(r[0]), 0); cell(fmtT(r[0]), 1);
-          cell(r[2] != null ? r[2].toFixed(3) : '–', 4); cell(r[3] != null ? r[3].toFixed(1) : '–', 5);
-          font('700', 20); cell(r[1].toFixed(3), 2);
-          g.fillStyle = s[1] === 'ok' ? '#1a7f37' : '#9a6700'; font('600', 19); cell(s[0], 3);
-          y += 13; g.fillStyle = '#eef1f4'; g.fillRect(M, y, cw, 1);
-        }
+        g.fillStyle='#1f2328';font('600',22);
+        g.fillText('Table filter · '+pdfFilter+' ('+pdfRows.length+' of '+rows.length+')',M,y);
+        g.fillText($('filtered').textContent,M,y+42,W-2*M);
+        g.fillText('UTC on data pages. See JSON or CSV for metadata.',M,y+84,W-2*M);
         await flush();
+        for(let start=0;start<pdfRows.length;start+=55){
+          if(cancelled)throw Error('Cancelled');
+          const lines=[(details.source+' | '+details.scope+' | '+pdfFilter.replace('–','-')+' | page '+(out.length+1)).replace(/[^ -~]/g,' '),
+            'UTC                      pH      Limits   Volt     Temp C   ATC      Order    Revision'];
+          for(const r of pdfRows.slice(start,start+55)){
+            const field=(x,n)=>String(x??'-').padEnd(n);
+            lines.push(new Date(r[0]).toISOString()+' '+field(r[1].toFixed(3),8)+field(status(r[1])[1]==='ok'?'within':'outside',9)+
+              field(r[2],9)+field(r[3],9)+field(r[5],9)+field(r[6],9)+field(r[10],10));
+          }
+          out.push(lines);
+          if(start%550===0){
+            $('progress').textContent='Creating PDF '+start+' / '+pdfRows.length;
+            await new Promise(done=>setTimeout(done,0));
+          }
+        }
         return out;
       }
-      // Minimal PDF: one full-page JPEG per page
+
       function buildPdf(jpegs, wPt, hPt, pxW, pxH) {
         const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
         const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
@@ -1228,7 +1566,15 @@ async function openReport(historyRows=data) {
         obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
         obj(2, () => add('<< /Type /Pages /Kids [' + jpegs.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ') + '] /Count ' + jpegs.length + ' >>'));
         jpegs.forEach((j, i) => {
-          const n = 3 + 3 * i, draw = 'q ' + wPt + ' 0 0 ' + hPt + ' 0 0 cm /Im0 Do Q';
+          const n=3+3*i;
+          if(Array.isArray(j)){
+            const cmds='BT /F 9 Tf 26 810 Td 13.5 TL '+j.map(line=>'('+line.replace(/[^a-zA-Z0-9 .:|+_-]/g,' ')+') Tj T*').join(' ')+' ET';
+            obj(n,()=>add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+wPt+' '+hPt+'] /Resources << /Font << /F '+(n+2)+' 0 R >> >> /Contents '+(n+1)+' 0 R >>'));
+            obj(n+1,()=>add('<< /Length '+cmds.length+' >>\\nstream\\n'+cmds+'\\nendstream'));
+            obj(n+2,()=>add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'));
+            return;
+          }
+          const draw='q '+wPt+' 0 0 '+hPt+' 0 0 cm /Im0 Do Q';
           obj(n, () => add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wPt + ' ' + hPt + '] /Resources << /XObject << /Im0 ' + (n + 2) + ' 0 R >> >> /Contents ' + (n + 1) + ' 0 R >>'));
           obj(n + 1, () => add('<< /Length ' + draw.length + ' >>\\nstream\\n' + draw + '\\nendstream'));
           obj(n + 2, () => { add('<< /Type /XObject /Subtype /Image /Width ' + pxW + ' /Height ' + pxH + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + j.length + ' >>\\nstream\\n'); add(j); add('\\nendstream'); });
@@ -1249,21 +1595,28 @@ async function openReport(historyRows=data) {
       const stamp = r => fmtD(r[0]) + ' ' + fmtT(r[0]);
       const compensationForExport=()=>(${compensation.toString()})(shown.map(r=>({atc:r[5]})));
       const FORMATS = {
-        pdf: async () => save(buildPdf(await pdfPages(), 595.28, 841.89, 1240, 1754), 'pdf'),
+        pdf:async()=>{
+          cancelled=false;$('cancelPdf').hidden=false;
+          $('progress').textContent='Preparing '+(1+Math.ceil(shown.length/55))+' pages';
+          try{
+            const pages=await pdfPages();
+            if(!cancelled)save(buildPdf(pages,595.28,841.89,1240,1754),'pdf');
+          }finally{$('cancelPdf').hidden=true;$('progress').textContent=cancelled?'Cancelled':''}
+        },
         csv: () => {
           const cell=x=>{
             let v=String(x??'');
             if(typeof x==='string' && /^[\\s]*[=+@-]/.test(v))v="'"+v;
             return '"'+v.replaceAll('"','""')+'"';
           };
-          const fields=['source','connection','calibration','compensation','clockChanged','excluded','filter'];
-          const metadata={...details,compensation:compensationForExport(),filter:filterVal};
+          const fields=['source','connection','calibration','compensation','clockChanged','excluded','filter','scope','zone','sync','rejectedCount','undatedCount','globalATC'];
+          const metadata={...details,globalATC:details.compensation,compensation:compensationForExport(),filter:filterVal};
           const tail=fields.map(k=>cell(metadata[k])).join(',');
-          const lines=[['time','ph','status','voltage_v','temp_c','stable','atc',...fields].join(',')];
-          for(const r of shown)lines.push([new Date(r[0]).toISOString(),r[1],status(r[1])[0],r[2],r[3],r[4],r[5],tail].join(','));
+          const lines=[['time','ph','status','voltage_v','temp_c','stable','atc','order','device','boot','seq','revision','segment','browserSegment','check_ms','reason','received_ms','acquired_ms','uptime','flags',...fields].join(',')];
+          for(const r of shown)lines.push([new Date(r[0]).toISOString(),r[1],status(r[1])[0],...r.slice(2)].map(cell).join(',')+','+tail);
           save(new Blob(['\\uFEFF'+lines.join('\\r\\n')],{type:'text/csv'}),'csv');
         },
-        json: () => save(new Blob([JSON.stringify({ report:{...details,compensation:compensationForExport(),filter:filterVal}, readings: shown.map(r => ({ stable:r[4],atc:r[5],time: stamp(r), unix_ms: r[0], ph: r[1], status: status(r[1])[0], voltage_v: r[2], temp_c: r[3] })) }, null, 1)], { type: 'application/json' }), 'json'),
+        json: () => save(new Blob([JSON.stringify({ report:{...details,globalATC:details.compensation,compensation:compensationForExport(),filter:filterVal}, readings: shown.map(r => ({ order:r[6],device:r[7],boot:r[8],seq:r[9],revision:r[10],segment:r[11],browserSegment:r[12],check_ms:r[13],reason:r[14],received_ms:r[15],acquired_ms:r[16],uptime:r[17],flags:r[18],stable:r[4],atc:r[5],time: stamp(r), unix_ms: r[0], ph: r[1], status: status(r[1])[0], voltage_v: r[2], temp_c: r[3] })) }, null, 1)], { type: 'application/json' }), 'json'),
       };
       const dlMenu = $('dlMenu');
       const dlOpen = o => { $('dl').classList.toggle('open', o); dlMenu.classList.toggle('open', o); $('dl').setAttribute('aria-expanded', o);
@@ -1273,7 +1626,7 @@ async function openReport(historyRows=data) {
       dlMenu.onclick = async e => {
         const it = e.target.closest('[data-f]'); if (!it) return;
         dlOpen(false); $('dl').disabled = true;
-        try { await FORMATS[it.dataset.f](); } finally { $('dl').disabled = false; }
+        try{await FORMATS[it.dataset.f]()}catch(err){$('progress').textContent='Export failed · '+err.message}finally{$('dl').disabled=false}
       };
       }
 
@@ -1292,7 +1645,7 @@ async function openReport(historyRows=data) {
 };
 // Alert levels are fixed to the PP No. 22/2021 river standard (pH 6–9)
 const ALERT_LO = 6, ALERT_HI = 9;   // PP 22/2021 river standard; Permenkes 2/2023 drinking water
-['ph_thresh', 'ph_threshHi'].forEach(removeSaved);   // forget old custom levels
+
 
 function log(s) { const el = $('log'); el.textContent += s + '\n'; if (el.textContent.length > 5000) el.textContent = el.textContent.slice(-4000); el.scrollTop = el.scrollHeight; }
 
@@ -1310,16 +1663,22 @@ function render() {
     $('c918').textContent='Pending';
     $('slope').textContent='Previous calibration active';
   }
-  $('count').textContent = data.length;
+  $('count').textContent=data.length;
+  $('coverage').textContent=DEVICE?'Count, extrema and report use minute history. Live overlay retains 1,800 samples. Raw JSON includes both.':
+    demoTimer?'Simulation only':'Latest USB view · use USB archive for all saved rows';
+  $('health').textContent=[boardState?.recovery?'Recovered history · skipped '+boardState.lost+' this boot':'',
+    boardState?.rolling?'Minute log rolling · export now':'',boardState?.nvs===false?'Device storage failed':''].filter(Boolean).join(' · ');
+  storageState();syncStatus();
   $('atc').textContent = !boardState ? '--' : boardState.atc ? 'On · ' + boardState.calTemp.toFixed(1) + ' °C ref'
     : boardState.temp == null ? 'Off · no probe' : 'Off · calibrate';
   $('storageNote').hidden = boardState?.storage !== false;
   $('storageNote').textContent = 'History storage unavailable. New readings may only be in memory. Save a report before powering off.';
   const last=fresh()?live:data[data.length-1];
   const quality=assessment(boardState);
-  $('readingLabel').textContent=demoTimer?'Demo pH':fresh()?'Current pH':last?'Historical pH':'Waiting for live pH';
-  $('quality').textContent=demoTimer?'Simulated samples':!fresh()?'No live measurement':quality;
-  $('quality').className=quality.startsWith('3 points')&&fresh()?'':'warn12';
+  $('readingLabel').textContent=demoTimer?'Demo pH':fresh()?(live.acquired?'Current pH':'Received pH · time unverified'):last?'Historical pH':'Waiting for live pH';
+  $('quality').textContent=demoTimer?'Simulated samples':!fresh()?'No live measurement':
+    quality+' · '+(live.reason||'Operator checked');
+  $('quality').className=fresh()&&!live?.reason?'':'warn12';
   $('version').textContent=boardState?.firmware|| (fresh()?'Legacy / unknown':'—');
   $('calInfo').textContent=quality+' · Last capture '+timeLabel(boardState?.calAt)+' · Board time '+timeLabel(boardState?.t);
   $('stable').textContent=fresh()?(flat()?'Flat signal · check probe':stable()?'Stable':'Settling'):'—';
@@ -1354,7 +1713,7 @@ function indicatorColor(p) {
   return 'rgb(' + h(a[1]).map((v, i) => Math.round(v + (h(b[1])[i] - v) * f)).join(',') + ')';
 }
 
-function drawChart(th, hi, src = data, gap=3000) {
+function drawChart(th, hi, src = data, gap=3000,srcBounds=null) {
   chartMap=null;
   src=src.filter(d=>rangeOK(d.ph));
   const c = $('chart'), dpr = devicePixelRatio || 1;
@@ -1378,8 +1737,8 @@ function drawChart(th, hi, src = data, gap=3000) {
   g.fillStyle = css('--warn'); g.fillText('Limit ' + hi, W - R - g.measureText('Limit ' + hi).width, y(hi) - 6);
   g.fillStyle = css('--muted');
   const pts=src;
-  if (!pts.length) return;
-  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  if(!pts.length){g.fillText('No valid readings in this interval',L,H-6);return}
+  const [t0,t1]=srcBounds??[pts[0].t,pts.at(-1).t];
   const x = i => L + pw * (pts[i].t-t0)/Math.max(1,t1-t0);
   chartMap = { pts, x, y, L, R, T, ph, W, yMin, yMax };
   g.strokeStyle = css('--line'); g.lineWidth = 1.75; g.lineJoin = 'round'; g.beginPath();
@@ -1402,21 +1761,23 @@ function drawChart(th, hi, src = data, gap=3000) {
 // Crosshair over the chart: snaps to the nearest reading and shows its pH and time
 let chartMap = null, hoverX = null;
 let tfMin = 0, zoom = [0, 1];   // dashboard only: timeframe in minutes (0 = all), zoom window as fractions of it
-let wifiLive=[];
+let wifiLive=[],viewBounds=null;
 function chronological(rows){
   return rows.slice().sort((a,b)=>a.t-b.t);
 }
 function gapFor(a,b,fallback){
-  if((a.segment??0)!==(b.segment??0))return -1;
+  if((a.segment??0)!==(b.segment??0)||(a.browserSegment??0)!==(b.browserSegment??0)||
+     a.boot!==b.boot||a.device!==b.device||a.t<=b.t)return -1;
   return a.minute&&b.minute?90000:fallback;
 }
-function viewData() {
-  const rows=chronological(DEVICE&&wifiLive.length
-    ? [...data.filter(r=>r.t<wifiLive[0].t),...wifiLive] : data);
+function viewData(){
+  const liveKeys=new Set(wifiLive.map(r=>r.boot+'-'+r.seq));
+  const rows=chronological(DEVICE&&wifiLive.length?
+    [...data.filter(r=>!r.boot||!liveKeys.has(r.boot+'-'+r.seq)),...wifiLive]:data);
   if(!rows.length)return rows;
-  const t1=rows.at(-1).t,inTf=tfMin?rows.filter(d=>d.t>=t1-tfMin*60000):rows;
-  const n = inTf.length, a = Math.floor(zoom[0] * (n - 1)), b = Math.ceil(zoom[1] * (n - 1));
-  return inTf.slice(a, Math.max(b, a + 1) + 1);
+  const t1=rows.at(-1).t,t0=Math.max(rows[0].t,tfMin?t1-tfMin*60000:rows[0].t);
+  const lo=t0+zoom[0]*(t1-t0),hi=t0+zoom[1]*(t1-t0);
+  viewBounds=[lo,hi];return rows.filter(r=>r.t>=lo&&r.t<=hi);
 }
 function trace(id,key,rows,col){
   const c=$(id),g=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;
@@ -1424,7 +1785,7 @@ function trace(id,key,rows,col){
   const values=rows.map(r=>r[key]).filter(Number.isFinite);
   if(!values.length){g.fillText('No readings',4,40);return;}
   const min=Math.min(...values),max=Math.max(...values),span=Math.max(max-min,key==='v'?0.02:0.2);
-  const t=rows[0].t,last=rows.at(-1).t;
+  const [t,last]=viewBounds??[rows[0].t,rows.at(-1).t];
   g.fillText(max.toFixed(key==='v'?3:1),0,14);g.fillText(min.toFixed(key==='v'?3:1),0,h-24);
   g.fillText(new Date(t).toLocaleTimeString(),0,h-4);g.textAlign='right';g.fillText(new Date(last).toLocaleTimeString(),w,h-4);
   g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1.7;g.beginPath();
@@ -1439,11 +1800,14 @@ function trace(id,key,rows,col){
 }
 function redraw() {
   $('zoomReset').hidden = zoom[0] === 0 && zoom[1] === 1;
-  const v = viewData(); drawChart(ALERT_LO, ALERT_HI, v);
+  const v = viewData(); drawChart(ALERT_LO, ALERT_HI, v,3000,viewBounds);
   const traceRows=v;
   trace('vGraph','v',traceRows,'#4fb0a0');trace('tGraph','temp',traceRows,'#d7a24c');
-  if (v.length) { const p = v.map(d => d.ph);
-    $('chart').setAttribute('aria-label', `pH chart, ${v.length} readings from ${new Date(v[0].t).toLocaleTimeString()} to ${new Date(v[v.length - 1].t).toLocaleTimeString()}, lowest ${Math.min(...p).toFixed(3)}, highest ${Math.max(...p).toFixed(3)}, latest ${p[p.length - 1].toFixed(3)}`); }
+  const plotted=v.filter(r=>rangeOK(r.ph));
+  if(plotted.length){
+    const p=plotted.map(r=>r.ph);
+    $('chart').setAttribute('aria-label','pH chart, '+p.length+' readings, '+(v.length-p.length)+' excluded, from '+timeLabel(plotted[0].t)+' to '+timeLabel(plotted.at(-1).t)+', lowest '+Math.min(...p).toFixed(3)+', highest '+Math.max(...p).toFixed(3)+', latest '+p.at(-1).toFixed(3));
+  }
   else $('chart').setAttribute('aria-label', 'pH chart, no readings yet');
 }
 $('tf').onclick = e => { const b = e.target.closest('button'); if (!b) return;
@@ -1455,7 +1819,7 @@ function zoomBy(k, f = 0.5) {   // k < 1 zooms in, around fraction f of the visi
 }
 $('zoomIn').onclick = () => zoomBy(0.8); $('zoomOut').onclick = () => zoomBy(1.25);
 $('chart').addEventListener('wheel', e => {
-  if (!chartMap) return; e.preventDefault();
+  if(!chartMap){if(e.deltaY>0)zoomBy(1.25);return} e.preventDefault();
   const { L, R, W } = chartMap;
   zoomBy(e.deltaY < 0 ? 0.8 : 1.25, Math.max(0, Math.min(1, (e.offsetX - L) / (W - L - R))));   // shortcut: stops at 2% of the timeframe
 }, { passive: false });
@@ -1472,19 +1836,20 @@ function drawCross(g, css) {
   const { pts, x, y, L, R, T, ph, W, yMin, yMax } = chartMap;
   let i=0;
   for(let j=1;j<pts.length;j++)if(Math.abs(x(j)-hoverX)<Math.abs(x(i)-hoverX))i=j;
+  const ties=pts.filter(p=>p.t===pts[i].t).length;
   const d = pts[i], cx = x(i), cy = y(Math.max(yMin, Math.min(yMax, d.ph)));
   g.strokeStyle = 'rgba(232,236,240,.25)'; g.lineWidth = 1; g.setLineDash([3, 3]);
   g.beginPath(); g.moveTo(Math.round(cx) + .5, T); g.lineTo(Math.round(cx) + .5, T + ph); g.stroke(); g.setLineDash([]);
   g.fillStyle = css('--card'); g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill();
   g.fillStyle = css('--text'); g.beginPath(); g.arc(cx, cy, 3.5, 0, 7); g.fill();
-  const txt = d.ph.toFixed(3) + '  ·  ' + new Date(d.t).toLocaleTimeString();
+  const txt=d.ph.toFixed(3)+' · '+new Date(d.t).toISOString()+' #'+(d.seq??d.order??i)+(d.minute?' min':'')+(ties>1?' · '+ties+' coincident':'');
   g.font = '500 12px system-ui, "Segoe UI", sans-serif';
-  const w = g.measureText(txt).width + 20, h = 28;
-  let bx = cx + 12; if (bx + w > W - R) bx = cx - 12 - w;
+  const w=Math.min(W,g.measureText(txt).width+20),h=28;
+  let bx=Math.max(0,Math.min(W-w,cx+12));
   const by = Math.max(T, Math.min(T + ph - h, cy - h - 10));
   g.fillStyle = css('--raised'); g.strokeStyle = 'rgba(232,236,240,.14)';
   g.beginPath(); g.roundRect(bx, by, w, h, 8); g.fill(); g.stroke();
-  g.fillStyle = css('--text'); g.fillText(txt, bx + 10, by + 18);
+  g.fillStyle = css('--text'); g.fillText(txt, bx + 10, by + 18,w-20);
 }
 $('chart').addEventListener('mousemove', e => { if (!chartMap?.pts?.length) return; hoverX = e.offsetX; redraw(); });
 $('chart').addEventListener('mouseleave', () => { hoverX = null; redraw(); });
@@ -1501,7 +1866,7 @@ setInterval(showUpdated, 1000);
 
 
 addEventListener('resize', render);
-removeSaved('ph_theme');
+archiveReady=initArchive();
 render();
 // Slide <details> sections open and closed instead of snapping
 document.querySelectorAll('details').forEach(d => d.querySelector('summary').addEventListener('click', e => {

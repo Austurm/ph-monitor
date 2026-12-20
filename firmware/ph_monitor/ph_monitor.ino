@@ -3,7 +3,7 @@
 
   - Reads the PH-4502C on GPIO 34 (through the 10k/20k divider)
   - Reads water temperature from a DS18B20 on GPIO 4 (4.7k pull-up to 3.3V), if one is connected
-  - Makes its own WiFi hotspot "pH-Monitor" (password below) so a phone can connect at the river:
+  - Makes its own WiFi hotspot "pH-Monitor" (password via USB) so a phone can connect at the river:
     join it, then open http://192.168.4.1/  - also joins your home/school WiFi if you fill it in
   - Three-point calibration (pH 4.01, 6.86, 9.18), saved on the ESP32
   - Keeps the last 24 h of readings (one per minute), saved in flash so a power cut doesn't lose them
@@ -16,7 +16,7 @@
 const char* WIFI_SSID = "YOUR_WIFI_NAME";
 const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";   // leave as-is in the field: the hotspot below still works
 const char* AP_SSID   = "pH-Monitor";             // the ESP32's own hotspot
-const char* AP_PASS   = "phmonitor";              // at least 8 characters
+String hotspotPass;
 
 // =============================================================
 
@@ -41,8 +41,25 @@ const uint32_t SAMPLE_MS  = 2000;      // live reading
 const uint32_t LOG_MS     = 60000;     // history point every minute
 const int      HIST       = 1440;      // 24 h of 1-minute points
 
-struct Rec { uint32_t t; float ph; float v; float temp; };   // t = unix seconds
-Rec hist[HIST];
+#include <esp_crc.h>
+enum Quality : uint32_t {
+  UNCHECKED=1, BUFFER=2, SETTLING=4, TEMP_FAULT=8, FLAT=16,
+  NO_CLOCK=32, OUTSIDE_CAL=64, LEGACY=128, ATC_ON=256, CLOCK_STEP=512
+};
+struct Rec {
+  uint32_t t; float ph,v,temp;
+  uint32_t boot,seq,revision,flags,segment,uptime,check,crc;
+};
+Rec *hist = nullptr;
+Rec measurement{};
+uint32_t bootId, calRevision=0, checkedAt=0, segment=0, unchanged=0;
+bool preferencesOK=false, recovery=false, rolling=false;
+String deviceId;
+float draftAcidTemp=NAN;
+uint32_t requestedTempAt=0;
+uint32_t crcOf(const Rec& r) {
+  return esp_crc32_le(0,(const uint8_t*)&r,offsetof(Rec,crc));
+}
 int histHead = 0, histCount = 0;
 
 // Calibration voltages (defaults until you calibrate). v918 = NAN until the pH 9.18 buffer is captured.
@@ -68,6 +85,7 @@ void observeVoltage() {
     for (int i = 1; i < 6; ++i) voltageWindow[i-1] = voltageWindow[i];
     --windowCount;
   }
+  unchanged = windowCount && voltageWindow[windowCount-1] == curV ? unchanged+1 : 1;
   voltageWindow[windowCount++] = curV;
 }
 String captureToken() { return String(sampleId) + ":" + String(revision); }
@@ -76,7 +94,10 @@ bool stableSample() {
   auto limits = std::minmax_element(voltageWindow, voltageWindow + 6);
   return *limits.second - *limits.first <= 0.02001f;
 }
-void clearDraft() { ++revision; draftMid = draftAcid = draftTemp = NAN; }
+void clearDraft() {
+  ++revision;
+  draftMid = draftAcid = draftTemp = draftAcidTemp = NAN;
+}
 bool authorizeEdit() {
   if (editKey.length() == 16 && server.header("X-Monitor-Key") == editKey) return true;
   server.send(403, "application/json", "{}");
@@ -117,9 +138,12 @@ float toPh(float v) {
 
 // Reads the DS18B20 without waiting: the previous request's result, then starts the next conversion
 float readTemp() {
+  const uint32_t age = millis()-requestedTempAt;
+  if (age < 750) return NAN; // DS18B20 maximum 12-bit conversion interval
   float t = tempSensor.getTempCByIndex(0);
   tempSensor.requestTemperatures();
-  return validTemp(t) ? t : NAN;
+  requestedTempAt=millis();
+  return age<=3500 && validTemp(t) && t!=85.0f ? t : NAN;
 }
 
 constexpr uint32_t MIN_EPOCH = 1600000000;
@@ -132,10 +156,12 @@ String timestamp(uint32_t seconds) {
   return seconds >= MIN_EPOCH ? String((unsigned long)seconds) + "000" : String("null");
 }
 
-static_assert(sizeof(Rec) == 16, "Preserve the original history format");
-const char* HIST_FILE = "/hist.bin";
-bool historyMounted = false, historyOK = false;
-int pendingThisBoot = 0;
+static_assert(sizeof(Rec)==48, "v1.6 fixed record");
+const char* HIST_FILE = "/history16.bin";
+bool historyMounted=false, historyOK=false;
+bool readFailed=false;
+int pendingThisBoot=0;
+int lostRecords=0;
 
 // Never infer that a failed mount means the partition is empty.
 bool mountHistory() {
@@ -152,99 +178,146 @@ bool mountHistory() {
 }
 
 void pushHist(const Rec& r) {
-  hist[histHead] = r;
-  histHead = (histHead + 1) % HIST;
-  if (histCount < HIST) histCount++;
+  if(!hist)return;
+  if(histCount>=HIST-1)rolling=true;
+  hist[histHead]=r;
+  histHead=(histHead+1)%HIST;
+  if(histCount<HIST)++histCount;
 }
-bool saveAllHistory() {
-  if (!historyMounted) return false;
-  File f = LittleFS.open("/hist.tmp", "w");
-  if (!f) return false;
-  int start = (histHead - histCount + HIST) % HIST;
-  for (int i = 0; i < histCount; i++) {
-    if (f.write((const uint8_t*)&hist[(start + i) % HIST], sizeof(Rec)) != sizeof(Rec)) {
-      f.close();
-      return false;
-    }
-  }
-  f.close();
-  File check = LittleFS.open("/hist.tmp", "r");
-  if (!check || check.size() != histCount * sizeof(Rec)) return false;
-  for (int i=0; i<histCount; ++i) {
-    Rec copy;
-    if (check.read((uint8_t*)&copy, sizeof(copy)) != sizeof(copy) ||
-        memcmp(&copy, &hist[(start+i)%HIST], sizeof(copy)) != 0) return false;
-  }
-  check.close();
-  return LittleFS.rename("/hist.tmp", HIST_FILE); // Atomic replacement on LittleFS
+bool validRecord(const Rec& r,bool legacy) {
+  return (legacy || r.crc==crcOf(r)) && isfinite(r.ph) &&
+    isfinite(r.v) && r.v>=0 && r.v<=10 && (isnan(r.temp)||validTemp(r.temp));
 }
-bool loadHistory() {
-  if (!LittleFS.exists(HIST_FILE)) {
-    if (!LittleFS.exists("/hist.tmp")) return true;
-    if (!LittleFS.rename("/hist.tmp", HIST_FILE)) return false;
-  }
-  File f = LittleFS.open(HIST_FILE, "r");
-  if (!f) return false;
-  const size_t bytes = f.size();
-  Rec r;
-  const size_t complete = bytes - bytes % sizeof(Rec);
-  for (size_t n = 0; n < complete; n += sizeof(Rec)) {
-    if (f.read((uint8_t*)&r, sizeof(Rec)) != sizeof(Rec)) return false;
-    if (!isfinite(r.ph) || !isfinite(r.v) || r.v < 0 || r.v > 10 ||
-        (!isnan(r.temp) && !validTemp(r.temp))) return false;
+// Never change a v1.5 file during migration. Keep damaged originals for recovery.
+bool loadFile(const char* name,bool legacy) {
+  File f=LittleFS.open(name,"r");
+  if(!f)return false;
+  size_t stride=legacy?16:sizeof(Rec);
+  size_t remaining=f.size();
+  while(remaining>=stride) {
+    Rec r{};
+    if(f.read((uint8_t*)&r,stride)!=stride)return false;
+    remaining-=stride;
+    if(!validRecord(r,legacy)){++lostRecords;continue;}
+    if(legacy)r.flags=LEGACY;
     pushHist(r);
   }
-  if (bytes == complete) return true;
-
-  // A short read of a complete record is an I/O error. Only repair a known
-  // trailing fragment after preserving and comparing the original byte for byte.
-  if (!f.seek(0)) return false;
-  File backup = LittleFS.open("/hist.bad", "w");
-  if (!backup) return false;
-  uint8_t block[256], copy[256];
-  for (size_t n=0; n<bytes; n+=sizeof(block)) {
-    size_t len = std::min(sizeof(block), bytes-n);
-    if (f.read(block,len)!=len || backup.write(block,len)!=len) return false;
+  if(remaining)++lostRecords;
+  return true;
+}
+bool saveAllHistory() {
+  if(!historyMounted || !hist || readFailed)return false;
+  File f=LittleFS.open("/next16","w");
+  if(!f)return false;
+  const int start=(histHead-histCount+HIST)%HIST;
+  for(int i=0;i<histCount;++i){
+    Rec &r=hist[(start+i)%HIST];
+    r.crc=crcOf(r);
+    if(f.write((const uint8_t*)&r,sizeof r)!=sizeof r)return false;
   }
-  backup.close();
-  File saved = LittleFS.open("/hist.bad","r");
-  if (!saved || saved.size()!=bytes || !f.seek(0)) return false;
-  for (size_t n=0; n<bytes; n+=sizeof(block)) {
-    size_t len = std::min(sizeof(block), bytes-n);
-    if (f.read(block,len)!=len || saved.read(copy,len)!=len || memcmp(block,copy,len)) return false;
-  }
-  saved.close();
   f.close();
-  historyMounted = true;
+  File check=LittleFS.open("/next16","r");
+  if(!check || check.size()!=histCount*sizeof(Rec))return false;
+  for(int i=0;i<histCount;++i){
+    Rec copy;
+    if(check.read((uint8_t*)&copy,sizeof copy)!=sizeof copy ||
+       memcmp(&copy,&hist[(start+i)%HIST],sizeof copy))return false;
+  }
+  check.close();
+  return LittleFS.rename("/next16",HIST_FILE);
+}
+bool loadHistory(){
+  if(!hist || !historyMounted)return false;
+  if(LittleFS.exists("/bad16") || LittleFS.exists("/hist.bad"))recovery=true;
+  const bool modern=LittleFS.exists(HIST_FILE);
+  const char* name=modern?HIST_FILE:
+    LittleFS.exists("/hist.bin")?"/hist.bin":
+    LittleFS.exists("/hist.tmp")?"/hist.tmp":"/next16";
+  if(!LittleFS.exists(name))return true;
+  bool legacy=strncmp(name,"/hist.",6)==0;
+  if(!loadFile(name,legacy)){readFailed=true;return false;}
+  if(lostRecords)recovery=true;
+  if(modern && !lostRecords)return true;
+  if(strcmp(name,"/next16")==0){
+    if(!LittleFS.rename(name,HIST_FILE)){readFailed=true;return false;}
+  }
+  if(lostRecords && (modern || !legacy)){
+    File src=LittleFS.open(HIST_FILE,"r");
+    String backup="/bad16";
+    if(LittleFS.exists(backup))backup+=String(bootId,HEX);
+    if(!src || LittleFS.exists(backup)){readFailed=true;return false;}
+    File dst=LittleFS.open(backup,"w");
+    uint8_t buf[256];
+    size_t left=src.size();
+    if(!dst){readFailed=true;return false;}
+    while(left){
+      size_t n=std::min(left,sizeof buf);
+      if(src.read(buf,n)!=n||dst.write(buf,n)!=n){readFailed=true;return false;}
+      left-=n;
+    }
+    dst.close();
+    File copy=LittleFS.open(backup,"r");
+    if(!copy||copy.size()!=src.size()||!src.seek(0)){readFailed=true;return false;}
+    uint8_t verify[256];
+    left=src.size();
+    while(left){
+      size_t n=std::min(left,sizeof buf);
+      if(src.read(buf,n)!=n||copy.read(verify,n)!=n||memcmp(buf,verify,n)){readFailed=true;return false;}
+      left-=n;
+    }
+  }
   return saveAllHistory();
 }
-
-void resolveTime() {
-  if (!pendingThisBoot) return;
-  uint32_t now = nowUnix();
-  if (!now) return;
-  const uint32_t boot = now - uptimeSeconds();
-  for (int i = 1; i <= pendingThisBoot; ++i) {
-    Rec& r = hist[(histHead - i + HIST) % HIST];
-    if (r.t < MIN_EPOCH) r.t += boot;
+void resolveTime(){
+  uint32_t now=nowUnix();
+  if(!pendingThisBoot||!now||!hist)return;
+  for(int i=1;i<=pendingThisBoot;++i){
+    Rec& r=hist[(histHead-i+HIST)%HIST];
+    if(!r.t && r.boot==bootId)r.t=now-(uptimeSeconds()-r.uptime);
   }
-  pendingThisBoot = 0;
-  historyOK = saveAllHistory();
+  pendingThisBoot=0;
+  historyOK=saveAllHistory();
 }
-void addHistory() {
-  uint32_t now = nowUnix();
-  if (now) resolveTime();
-  else if (pendingThisBoot < HIST) pendingThisBoot++;
-  Rec r = { now ? now : uptimeSeconds(), curPh, curV, curT };
+void addHistory(){
+  if(!hist)return;
+  resolveTime();
+  Rec r=measurement;
+  if(!r.t && pendingThisBoot<HIST)++pendingThisBoot;
+  r.crc=crcOf(r);
   pushHist(r);
-  if (!historyMounted) return;
-  if (!historyOK) { historyOK = saveAllHistory(); return; }
-  File f = LittleFS.open(HIST_FILE, "a");
-  if (!f) { historyOK = false; return; }
-  size_t n = f.size();
-  historyOK = f.write((const uint8_t*)&r, sizeof(Rec)) == sizeof(Rec);
+  if(!historyMounted)return;
+  if(!historyOK){historyOK=saveAllHistory();return;}
+  File f=LittleFS.open(HIST_FILE,"a");
+  if(!f){historyOK=false;return;}
+  size_t n=f.size();
+  historyOK=f.write((const uint8_t*)&r,sizeof r)==sizeof r;
   f.close();
-  if (historyOK && n >= 2 * HIST * sizeof(Rec)) historyOK = saveAllHistory();
+  File check=LittleFS.open(HIST_FILE,"r");
+  Rec copy{};
+  historyOK=historyOK && check && check.size()==n+sizeof r &&
+    check.seek(n) && check.read((uint8_t*)&copy,sizeof copy)==sizeof copy &&
+    !memcmp(&copy,&r,sizeof r);
+  check.close();
+  if(historyOK && n>=2*HIST*sizeof r)historyOK=saveAllHistory();
+}
+void recordSample(){
+  static uint32_t prevTime=0,prevUptime=0;
+  const uint32_t t=nowUnix(),up=uptimeSeconds();
+  uint32_t flags=0;
+  if(prevTime && (!t || llabs(int64_t(t)-prevTime-(up-prevUptime))>3)){
+    ++segment;flags|=CLOCK_STEP;checkedAt=0;
+  }
+  prevTime=t;prevUptime=up;
+  if(!validTemp(curT)||unchanged>=16||!t)checkedAt=0;
+  if(!checkedAt || captured!=7 || !preferencesOK)flags|=UNCHECKED;
+  if(isfinite(draftMid))flags|=BUFFER;
+  if(!stableSample())flags|=SETTLING;
+  if(!validTemp(curT)||!atcActive())flags|=TEMP_FAULT;
+  if(unchanged>=16)flags|=FLAT;
+  if(!t)flags|=NO_CLOCK;
+  if(curPh<BUF4 || curPh>9.18f)flags|=OUTSIDE_CAL;
+  if(atcActive())flags|=ATC_ON;
+  measurement={t,curPh,curV,curT,bootId,sampleId,calRevision,flags,segment,up,checkedAt,0};
 }
 
 // ---------- Web handlers ----------
@@ -252,26 +325,40 @@ void addHistory() {
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.5\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.6\",\"sample\":") + sampleId +
+    ",\"device\":\"" + deviceId + "\",\"boot\":" + bootId +
+    ",\"acquired\":" + timestamp(measurement.t) +
+    ",\"uptime\":" + measurement.uptime + ",\"segment\":" + segment +
+    ",\"flags\":" + measurement.flags + ",\"revision\":" + measurement.revision +
+    ",\"check\":" + timestamp(measurement.check) +
+    ",\"verified\":" + (checkedAt?"true":"false") +
+    ",\"nvs\":" + (preferencesOK?"true":"false") +
+    ",\"recovery\":" + (recovery?"true":"false") +
+    ",\"rolling\":" + (rolling?"true":"false") +
+    ",\"lost\":" + lostRecords + ",\"draftTemp\":" + num(draftTemp,2) +
+    ",\"acidTemp\":" + num(draftAcidTemp,2) +
          ",\"token\":\"" + captureToken() + "\"" +
          ",\"draftMid\":" + num(draftMid,5) + ",\"draftAcid\":" + num(draftAcid,5) +
          ",\"calMask\":" + captured + ",\"calAt\":" + timestamp(calSavedAt) +
          ",\"t\":" + timestamp(nowUnix()) + ",\"ph\":" + num(curPh, 3) + ",\"v\":" + num(curV, 5) +
          ",\"temp\":" + num(curT, 2) + ",\"v686\":" + num(v686, 5) + ",\"v400\":" + num(v400, 5) +
-         ",\"v918\":" + num(v918, 5) + ",\"calTemp\":" + num(calTemp, 2) +
-         ",\"atc\":" + (atcActive() ? "true" : "false") + ",\"storage\":" + (historyOK ? "true" : "false") + "}";
+         ",\"v918\":" + num(v918,5) + ",\"calTemp\":" + num(calTemp,2) +
+         ",\"atc\":" + ((measurement.flags&ATC_ON)?"true":"false") +
+         ",\"storage\":" + (historyOK?"true":"false") + "}";
 }
-void sendNow() { server.send(200, "application/json", stateJson()); }
+void sendNow() { server.sendHeader("Cache-Control","no-store");server.send(200, "application/json", stateJson()); }
 
 void sendHistory() {
+  server.sendHeader("Cache-Control","no-store");
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
   String chunk = "[";
   int start = (histHead - histCount + HIST) % HIST;
   for (int i = 0; i < histCount; i++) {
     const Rec& r = hist[(start + i) % HIST];
-    chunk += String(i ? "," : "") + "[" + timestamp(r.t) + "," + num(r.ph, 3) + "," + num(r.v, 4) +
-             "," + num(r.temp, 1) + "]";
+    chunk += String(i?",":"")+"["+timestamp(r.t)+","+num(r.ph,3)+","+num(r.v,5)+","+
+      num(r.temp,2)+",\""+deviceId+"\","+r.boot+","+r.seq+","+r.revision+","+
+      r.flags+","+r.segment+","+r.uptime+","+timestamp(r.check)+"]";
     if (chunk.length() > 1000) { server.sendContent(chunk); chunk = ""; }
   }
   chunk += "]";
@@ -297,6 +384,7 @@ void loadCal() {
       validCal(current.points[0], current.points[1], current.points[2], current.points[3])) {
     useCal(current.points);
     calSavedAt = current.savedAt;
+    calRevision=esp_crc32_le(0,(const uint8_t*)&current,sizeof current);
     captured = current.captured;
     return;
   }
@@ -317,14 +405,23 @@ void loadCal() {
   if (validCal(a[0], a[1], a[2], a[3])) useCal(a);
 }
 bool changeCal(String key, String token) {
-  if (token != captureToken() || (key != "reset" && !stableSample())) return false;
+  if(!preferencesOK || token!=captureToken() ||
+     (key!="reset" && key!="pause" && (!stableSample() || unchanged>=16)))return false;
+  if(key=="verify"){
+    if(captured!=7 || !atcActive() || !nowUnix() || isfinite(draftMid) ||
+       curPh<BUF4 || curPh>9.18f)return false;
+    checkedAt=nowUnix();++revision;windowCount=0;
+    return true;
+  }
+  if(key=="pause"){checkedAt=0;++revision;return true;}
   // Keep the working calibration intact until the entire set is saved.
   float a[] = {2.50f, 3.05f, NAN, NAN};
   uint32_t mask = 0;
   if (key != "reset") {
-    if (!isfinite(curV) || curV < 0.5f || curV > 4.5f) return false;
+    if(!isfinite(curV)||curV<0.5f||curV>4.5f||!validTemp(curT))return false;
     if (key == "v686") {
       clearDraft();
+      checkedAt=0;
       draftStart = millis();
       draftMid = curV;
       draftTemp = curT;
@@ -334,7 +431,11 @@ bool changeCal(String key, String token) {
     float acid = key == "v400" ? curV : draftAcid;
     float slope = (acid - draftMid) / 2.85f;
     if (!isfinite(slope) || fabsf(slope) < 0.03f || fabsf(slope) > 0.45f) return false;
-    if (key == "v400") { draftAcid = curV; ++revision; return true; }
+    // A 1 C span is twice the DS18B20 nominal +/-0.5 C accuracy near 25 C.
+    // This is a consistency screen, not a certified buffer tolerance.
+    if(fabsf(curT-draftTemp)>1.0f)return false;
+    if(key=="v400"){draftAcid=curV;draftAcidTemp=curT;++revision;return true;}
+    if(!validTemp(draftAcidTemp)||fabsf(curT-draftAcidTemp)>1.0f)return false;
     float ratio = (draftMid - curV) / 2.32f / slope;
     if (key != "v918" || ratio < 0.5f || ratio > 2.0f || !nowUnix()) return false;
     a[0] = draftMid; a[1] = acid; a[2] = curV; a[3] = draftTemp;
@@ -342,12 +443,18 @@ bool changeCal(String key, String token) {
   }
   if (!validCal(a[0], a[1], a[2], a[3])) return false;
   Calibration next = {{a[0], a[1], a[2], a[3]}, mask ? nowUnix() : 0, mask};
-  if (prefs.putBytes("cal4", &next, sizeof(next)) != sizeof(next)) return false;
+  if(prefs.putBytes("cal4",&next,sizeof next)!=sizeof next)return false;
+  Calibration saved{};
+  if(prefs.getBytes("cal4",&saved,sizeof saved)!=sizeof saved || memcmp(&next,&saved,sizeof next)){
+    preferencesOK=false;checkedAt=0;return false;
+  }
+  calRevision=esp_crc32_le(0,(const uint8_t*)&next,sizeof next);
+  checkedAt=0;windowCount=0;
   clearDraft();
   calSavedAt = next.savedAt;
   captured = mask;
   useCal(a);
-  curPh = toPh(curV);
+  // The next acquisition uses the new calibration. Never rewrite this sample.
   return true;
 }
 void handleCal() {
@@ -377,7 +484,18 @@ void readSerial() {
     char c = Serial.read();
     if (c != '\n') { if (line.length() < 64) line += c; continue; }
     line.trim();
-    if (line == "EDITKEY") Serial.println("KEY=" + editKey);
+    if(line=="EDITKEY")Serial.println("KEY="+editKey);
+    if(line=="APKEY")Serial.println("APKEY="+hotspotPass);
+    if(line=="RESET_AP_PASSWORD_CONFIRM"){
+      char value[17];
+      snprintf(value,sizeof value,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
+      if(prefs.putString("ap16",value)==16){
+        hotspotPass=value;
+        WiFi.softAPdisconnect(true);
+        WiFi.softAP(AP_SSID,hotspotPass.c_str());
+        Serial.println("AP_RESET_OK");
+      }else Serial.println("AP_RESET_FAILED");
+    }
     if (line.startsWith("TIME=")) syncClock(line.substring(5), false);
     if (line.startsWith("SETTIME=")) Serial.println(syncClock(line.substring(8), true) ? "CLOCK_OK" : "CLOCK_ERROR");
     // Ignore legacy CAL= messages sent automatically by old dashboards.
@@ -396,14 +514,15 @@ void handleTime() {
 }
 void handleClear() {
   if (!authorizeEdit()) return;
-  if (!historyMounted) { server.send(503, "application/json", "{}"); return; }
-  if ((LittleFS.exists("/hist.bad") && !LittleFS.remove("/hist.bad")) ||
-      ((LittleFS.exists("/hist.tmp") && !LittleFS.remove("/hist.tmp")) ||
-       (LittleFS.exists(HIST_FILE) && !LittleFS.remove(HIST_FILE)))) {
-    server.send(500, "application/json", "{}"); return;
+  if(!hist||!historyMounted||readFailed){server.send(503,"application/json","{}");return;}
+  // A committed empty modern file prevents legacy import on the next boot.
+  int count=histCount;
+  histCount=0;
+  if(!saveAllHistory()){
+    histCount=count;server.send(500,"application/json","{}");return;
   }
-  histHead = histCount = pendingThisBoot = 0;
-  historyOK = historyMounted;
+  histHead=pendingThisBoot=0;
+  rolling=false;historyOK=true;
   server.send(200, "application/json", "{}");
 }
 
@@ -412,21 +531,38 @@ void setup() {
   Serial.begin(115200);
   analogSetAttenuation(ADC_11db);
 
-  prefs.begin("ph", false);
-  loadCal();
-  historyMounted = mountHistory() && loadHistory();
-  historyOK = historyMounted;
-  if (!historyOK) Serial.println("History unavailable, using RAM only. Flash left intact.");
+  preferencesOK=prefs.begin("ph",false);
+  if(preferencesOK)loadCal();
+  hist=(Rec*)calloc(HIST,sizeof(Rec));
+  WiFi.mode(WIFI_STA);
+  bootId=esp_random();
+  historyMounted=mountHistory();
+  historyOK=loadHistory();
+  if (!historyOK) Serial.println("History unavailable. Export immediately.");
 
   tempSensor.begin();
   tempSensor.setWaitForConversion(false);
   tempSensor.requestTemperatures();
-
+  requestedTempAt=millis();
   // Own hotspot always on (for the field); also join normal WiFi if it's been filled in
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(AP_SSID, AP_PASS);
-  revision = esp_random();
-  editKey = prefs.getString("wifiEdit", "");
+  auto secret=[](){
+    char value[17];
+    snprintf(value,sizeof value,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
+    return String(value);
+  };
+  hotspotPass=prefs.getString("ap16","");
+  if(!hotspotPass.length() && preferencesOK && !prefs.isKey("ap16")){
+    hotspotPass=secret();
+    if(prefs.putString("ap16",hotspotPass)!=16)preferencesOK=false;
+  }
+  deviceId=prefs.getString("id16","");
+  if(deviceId.length()!=16){
+    deviceId=secret();
+    if(prefs.putString("id16",deviceId)!=16)preferencesOK=false;
+  }
+  if(hotspotPass.length()==16 && preferencesOK)WiFi.softAP(AP_SSID,hotspotPass.c_str());
+  revision=esp_random();
+  editKey=prefs.getString("wifiEdit","");
   if (editKey.length() != 16) {
     char key[17];
     snprintf(key, sizeof(key), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
@@ -434,7 +570,7 @@ void setup() {
   }
   const char* headers[] = {"X-Monitor-Key"};
   server.collectHeaders(headers, 1);
-  Serial.printf("Hotspot \"%s\" (password %s): open http://%s/\n", AP_SSID, AP_PASS, WiFi.softAPIP().toString().c_str());
+  Serial.println("Hotspot pH-Monitor. Request credentials over USB.");
   if (strcmp(WIFI_SSID, "YOUR_WIFI_NAME") != 0) {
     WiFi.setAutoReconnect(true);
     WiFi.begin(WIFI_SSID, WIFI_PASS);
@@ -459,7 +595,8 @@ void setup() {
   server.begin();
 
   delay(800);                                   // first DS18B20 conversion
-  curV = readVolts(); curT = readTemp(); curPh = toPh(curV);
+  curV=readVolts();curT=readTemp();curPh=toPh(curV);
+  recordSample();
   if (!histCount) addHistory();
   lastLog = millis();
 }
@@ -479,7 +616,8 @@ void loop() {
     observeVoltage();
     curT = readTemp();
     curPh = toPh(curV);
-    Serial.println("MON=" + stateJson());
+    recordSample();
+    Serial.println("MON="+stateJson());
   }
   if (ms - lastLog >= LOG_MS) {
     lastLog += ((ms - lastLog) / LOG_MS) * LOG_MS;

@@ -21,6 +21,8 @@ def package(build):
     manifest = json.loads((firmware / 'manifest.json').read_text())
     if manifest.get('new_install_prompt_erase') is not True:
         raise ValueError('Full erase must never be automatic')
+    if manifest['version'] != '1.6' or manifest['builds'][0]['chipFamily'] != 'ESP32':
+        raise ValueError('Unexpected release version or chip')
     parts = manifest['builds'][0]['parts']
     layout = [('bootloader.bin', 0x1000, 0x8000, 'ph_monitor.ino.bootloader.bin'),
               ('partitions.bin', 0x8000, 0x9000, 'ph_monitor.ino.partitions.bin'),
@@ -38,6 +40,8 @@ def package(build):
         if name in ('bootloader.bin','application.bin'):
             if blob[0] != 0xe9 or blob[12:14] != bytes(2) or hashlib.sha256(blob[:-32]).digest() != blob[-32:]:
                 raise ValueError('Invalid ESP32 image ' + name)
+        if name == 'application.bin' and html.encode() not in blob:
+            raise ValueError('Embedded dashboard mismatch')
         files[name] = blob
     for name,blob in files.items():
         (firmware / name).write_bytes(blob)
