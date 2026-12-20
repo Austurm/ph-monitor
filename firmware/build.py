@@ -21,7 +21,7 @@ def package(build):
     manifest = json.loads((firmware / 'manifest.json').read_text())
     if manifest.get('new_install_prompt_erase') is not True:
         raise ValueError('Full erase must never be automatic')
-    if manifest['version'] != '1.6.1' or manifest['builds'][0]['chipFamily'] != 'ESP32':
+    if manifest['version'] != '1.6.2' or manifest['builds'][0]['chipFamily'] != 'ESP32':
         raise ValueError('Unexpected release version or chip')
     parts = manifest['builds'][0]['parts']
     layout = [('bootloader.bin', 0x1000, 0x8000, 'ph_monitor.ino.bootloader.bin'),

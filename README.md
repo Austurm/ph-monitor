@@ -1,4 +1,4 @@
-# Freshwater pH Monitor v1.6.1
+# Freshwater pH Monitor v1.6.2
 
 A pH logger for river water, built with an **ESP32** and a **PH-4502C** pH sensor, with a web dashboard that runs on a laptop or phone.
 
@@ -44,7 +44,7 @@ Choose the USB port manually and close other serial monitors first. The dashboar
 - **Report** offers operator-checked rows or exploratory data including unverified rows. Neither includes pH outside 0–14. Operator-checked reports exclude missing checks, calibration, settling, temperature faults, missing clock, extrapolation, legacy records, repeated observations and flagged clock changes. USB adds its own stability screen. An operator confirmation is only an attestation. Do not leave measurement qualification enabled during buffer work.
 - Overview statistics and chart cover the selected scope. Filtered row counts and sample mean describe the filter. CSV, JSON and PDF use the filtered sort order. The preview stops at 300. The arithmetic mean and percentages weight observations equally. They do not measure time spent in a band or the chemistry of mixed water. CSV timestamps are UTC. JSON adds local display time and Unix milliseconds. PDF data pages use UTC. Inspect acquisition order, boot and clock segments before analysis.
 - Flags are additive. 1 unchecked, 2 calibration, 4 settling, 8 temperature fault, 16 flat, 32 unsynchronized at acquisition, 64 outside calibration, 128 legacy, 256 ATC active, 512 clock step. A retroactively dated point retains its unset-clock flag. Device ID is a random installation identifier. Revision fingerprints the stored calibration. Preserve a separate record of the actual voltages and conditions.
-- Demo is simulated. Old sampling archives remain untouched and have no viewer. Export any older named sessions from an existing v1.4 tab before refreshing it.
+- Demo is available only inside the #debug panel while disconnected. Leaving debug mode stops simulation and restores the prior readings and calibration. Old sampling archives remain untouched and have no viewer. Export any older named sessions from an existing v1.4 tab before refreshing it.
 
 
 ## Wiring
@@ -73,7 +73,7 @@ Check for a 4.7 kΩ pull-up between DAT and VCC on the adapter. Add one only if 
 
 Save a report as a backup. Use the [current dashboard](https://austurm.github.io/ph-monitor/) in Chrome or Edge. Refresh an old tab before installing. Choose **Connect → Install firmware**. **Leave “Erase device” unchecked.** Cancel if the installer says all data will be erased.
 
-The four-part installer on the default 4 MB ESP32 layout skips NVS and LittleFS. Confirm v1.6.1 over USB, retrieve the new hotspot password and forget the old network entry if necessary. Never use a merged image for this update. A changed partition layout or an explicit erase can destroy data.
+The four-part installer on the default 4 MB ESP32 layout skips NVS and LittleFS. Confirm v1.6.2 over USB, retrieve the new hotspot password and forget the old network entry if necessary. Never use a merged image for this update. A changed partition layout or an explicit erase can destroy data.
 
 The firmware reads existing calibration keys. It imports the newest 1,440 valid legacy rows into the active log while retaining the original file. Legacy rows are unverified. New 48-byte records include CRC, sequence and qualification metadata. A failed mount only formats an entirely blank known history partition. Partial tails and corrupt complete rows are skipped with a warning. Damaged modern files are copied and verified before replacement. If preservation fails, export volatile data before power loss. Active board clear leaves legacy and recovery files intact. A downgrade cannot read the new format or merge intervening observations.
 
@@ -103,3 +103,12 @@ The core dashboard and exports work locally without external libraries. First in
 ## Authors
 
 Made by [Austurm](https://github.com/Austurm), with help from Claude (Anthropic).
+
+## Debug sessions
+
+Append `#debug` to the dashboard URL before reproducing an issue. **Save diagnostics JSON** captures the current status, counters and up to 60 recent events in UTC. Resetting counters or leaving debug mode discards the session without clearing measurements. The counters cover this tab only.
+
+- Compare frame age and interval with retries, repeated polls, invalid inputs and timeouts. A sequence gap estimates missed sequence numbers. It does not establish permanent data loss.
+- Check pending browser writes, conflicts, board storage and recovery status before reloading. An open archive does not guarantee successful writes.
+- For a bug report, include the diagnostics file, expected behavior and reproduction steps. The diagnostics file omits credentials, device identifiers, raw packets and measurement history. Raw JSON and USB archive are separate research data exports. Review them before sharing.
+- Run `python tests/debug.py` with Playwright and Chrome to test the debug panel in an isolated browser.

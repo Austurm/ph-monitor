@@ -344,7 +344,7 @@ void recordSample(){
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.6.1\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.6.2\",\"sample\":") + sampleId +
     ",\"device\":\"" + deviceId + "\",\"boot\":" + bootId +
     ",\"acquired\":" + timestamp(measurement.t) +
     ",\"uptime\":" + measurement.uptime + ",\"segment\":" + segment +

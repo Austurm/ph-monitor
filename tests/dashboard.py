@@ -102,10 +102,12 @@ def run(b):
     assert e("Object.keys(localStorage).some(k=>k.startsWith('recovery:'))")
     e("archiveDB.close();addReading({t:Date.now(),ph:8})")
     assert e("unsaved.length===1&&!!$('browserWarning').textContent")
-    e("$('btnDemo').click()")
+    e("location.hash='debug'")
+    p.click('#btnDemo')
     p.wait_for_timeout(850)
     assert e("data.length>=1&&unsaved.length===1")
-    e("stopDemo()")
+    e("location.hash=''")
+    p.wait_for_function("!demoTimer")
     assert e("data.length===1&&data[0].ph===8")
     e("""async()=>{DEVICE=true;window.n={firmware:'1.5',sample:2,ph:7,v:2.5,temp:25,v686:2.5,v400:3.05,t:Date.now()};
       api=async()=>n;await pollNow();let resolve;

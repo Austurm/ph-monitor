@@ -157,6 +157,10 @@
 .tools12{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
 #notice12,#quality{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
 #notice12,.warn12{color:var(--warn)}
+#auditPanel{grid-column:1/-1;min-width:0}
+#auditPanel .row{flex-wrap:wrap;gap:6px}
+#auditPanel output{font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+#auditEvents{white-space:pre-wrap;max-height:10em;overflow:auto;font:12px/1.6 var(--mono)}
 #diag{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-2);font:12px/1.6 var(--mono)}
 .traces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .traces canvas{width:100%;height:148px;display:block}
@@ -180,7 +184,6 @@
   <span id="conn" class="pill" role="status"><i></i>Not connected</span>
   <button id="btnConnect" hidden></button>
   <button id="btnWifi" hidden></button>
-  <button id="btnDemo">Demo</button>
   <button id="btnReport">Report</button>
   <button id="btnClear">Clear</button>
   <span class="sep"></span>
@@ -190,7 +193,7 @@
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
       <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>Keep data by leaving “Erase device” unchecked</small></span></button>
-      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6.1" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6.2" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -256,6 +259,17 @@
       <p id="undatedInfo"></p>
       <a id="undatedDownload" download="undated-readings.csv">Save undated readings as CSV</a>
     </div>
+    <section class="card" id="auditPanel" hidden aria-label="Debug session">
+      <div class="label">Debug session · dashboard 1.6.2</div>
+      <div id="auditStats"></div>
+      <details open><summary>Recent events · UTC</summary><pre id="auditEvents"></pre></details>
+      <div class="tools12">
+        <button id="auditDownload">Save diagnostics JSON</button>
+        <button id="btnDemo" hidden>Demo</button>
+        <button id="auditReset">Reset debug counters</button>
+      </div>
+      <small>Counts start when debug mode opens. Repeated polls are normal. Sequence gaps are estimates. The snapshot excludes readings, device IDs, credentials and serial text.</small>
+    </section>
     <details class="card">
       <summary><span class="label">Serial log and diagnostics</span></summary>
       <div id="diag"></div><div class="tools12"><button id="copyLog">Copy diagnostics</button></div>
@@ -437,7 +451,7 @@ function saveData(){
   try{
     const tx=archiveDB.transaction(['rows','meta'],'readwrite');
     writing=true;
-    tx.onabort=()=>{writing=false;trouble='Archive write failed. Add #debug to the URL and save Raw JSON now.';storageState()};
+    tx.onabort=()=>{auditEvent('archiveAbort');writing=false;trouble='Archive write failed. Add #debug to the URL and save Raw JSON now.';storageState()};
     tx.oncomplete=()=>{
       writing=false;unsaved.splice(0,batch.length);totalStored+=batch.length;trouble='';
       channel?.postMessage('append');storageState();saveData();
@@ -499,7 +513,8 @@ const rangeOK = p => Number.isFinite(p) && p>=0 && p<=14;
 const tick=()=>performance.now()+1;
 let clockOffset=null,clockSegment=data.at(-1)?.segment??0;
 const fresh=()=>freshAt>0 && tick()-freshAt<9000;
-const modern=n=>['1.6','1.6.1'].includes(n?.firmware);
+const supportsReference=n=>['1.6.1','1.6.2'].includes(n?.firmware);
+const modern=n=>['1.6','1.6.1','1.6.2'].includes(n?.firmware);
 const validFrame=n=>n && Number.isFinite(n.ph)&&Number.isFinite(n.v)&&n.v>=0&&n.v<=10&&
   (n.temp==null||isTemp(n.temp))&&calOk(n)&&optionalFlag(n.atc)&&optionalFlag(n.storage)&&
   (n.calTemp==null||isTemp(n.calTemp))&&(!n.atc||(isTemp(n.temp)&&isTemp(n.calTemp)))&&
@@ -534,7 +549,7 @@ function stable(){
   return window6.length===6 && window6[5].time-window6[0].time>=8000 &&
     Math.max(...window6.map(r=>r.v))-Math.min(...window6.map(r=>r.v))<=0.02;
 }
-const compatible=n=>['1.4','1.5','1.6','1.6.1'].includes(n?.firmware);
+const compatible=n=>['1.4','1.5','1.6','1.6.1','1.6.2'].includes(n?.firmware);
 function assessment(n){
   if(!n)return 'Unknown';
   if(n.draftMid!=null)return n.draftAcid==null?'Next: pH 4.01':'Next: pH 9.18';
@@ -549,6 +564,7 @@ function diagnostic(msg){
   log(new Date().toLocaleTimeString()+' '+msg);
 }
 function historyOnly(){
+  if(audit){audit.previous=null;auditEvent('connectionReset')}
   live=null; lastV=null; recent=[]; freshAt=0; if(!requestedUSB||!lastDevice)lastSampleId=null;
   boardState=null; waitingAt=0; lastT=null;closeCredential();
   if(!requestedUSB&&!DEVICE){clockPrompt=false;lastBoot='';retired.clear();lastDevice=''}
@@ -562,34 +578,44 @@ function rememberDelayed(n){
   syncStatus();
 }
 function receive(n){
-  if(!validFrame(n)){++rejectedCount;syncStatus();return}
+  if(!validFrame(n)){++rejectedCount;auditEvent('invalid');syncStatus();return}
   const wall=Date.now(),now=tick(),boot=n.device+'-'+n.boot;
   if(clockOffset!==null&&Math.abs(wall-now-clockOffset)>3000){
     $('clockWarning').textContent='Browser clock changed. Check exported dates.';
-    clockSegment++;recent=[];
+    auditEvent('browserClockChange');clockSegment++;recent=[];
   }
   clockOffset=wall-now;
   const stamp=modern(n)?n.acquired:n.t;
   if(stamp!=null&&Math.abs(wall-stamp)>9000){
-    rememberDelayed(n);
+    auditEvent('late');rememberDelayed(n);
     $('clockWarning').textContent='Delayed sample or clock mismatch. Check board time.';
     return;
   }
   if(modern(n)){
     if(retired.has(boot)||(lastDevice&&lastDevice!==n.device)){
-      rememberDelayed(n);return;
+      auditEvent('retiredOrForeign');rememberDelayed(n);return;
     }
     if(lastBoot!==boot){
-      if(lastBoot){retired.add(lastBoot);clockSegment++;$('clockWarning').textContent='Board restarted. Recheck clock and probe.'}
+      if(lastBoot){auditEvent('restart');retired.add(lastBoot);clockSegment++;$('clockWarning').textContent='Board restarted. Recheck clock and probe.'}
       clockPrompt=false;lastBoot=boot;lastDevice=n.device;lastSampleId=null;recent=[];
     }
   }
   if(n.sample!=null&&n.sample===lastSampleId){
+    auditEvent('repeat');
     if(boardState&&modern(n)&&n.acquired===boardState.acquired&&n.v===boardState.v&&n.ph===boardState.ph&&Number(n.token.split(':')[1])>Number(boardState.token.split(':')[1]))acceptBoard(n);
     render();return;
   }
   const replay=n.sample!=null&&lastSampleId!=null&&n.sample<lastSampleId;
-  if(replay){rememberDelayed(n);return}
+  if(replay){auditEvent('replay');rememberDelayed(n);return}
+  if(audit){
+    auditEvent('accepted');
+    if(modern(n)&&lastSampleId!=null&&n.sample>lastSampleId+1)auditEvent('gap',n.sample-lastSampleId-1);
+    if(audit.previous!=null){
+      audit.interval=Math.round(now-audit.previous);
+      audit.maxInterval=Math.max(audit.maxInterval||0,audit.interval);
+    }
+    audit.previous=now;
+  }
   lastSampleId=n.sample;
   if(!fresh()||now-freshAt>3500)recent=[];
   recent.push({time:now,v:n.v});if(recent.length>16)recent.shift();
@@ -745,7 +771,7 @@ async function pollNow(){
       if(await showDialog({title:'Initialize board clock?',text:[timeLabel(Date.now()),'Check this time before dating readings.'],cancel:'Cancel'})&&DEVICE&&epoch===wifiEpoch&&boardState?.boot===n.boot&&!boardState.t)
         await api('/api/time?t='+Date.now(),{method:'POST'});
     }
-  }catch(e){if(DEVICE&&epoch===wifiEpoch)diagnostic('WiFi poll failed '+e.message);}
+  }catch(e){if(DEVICE&&epoch===wifiEpoch){auditEvent('pollFailure');diagnostic('WiFi poll failed '+e.message)}}
 }
 function acceptBoard(n) {
   boardState = n;
@@ -782,7 +808,7 @@ async function pollHistory(){
     if(obsolete())return;
     if(!Array.isArray(records))throw Error('Missing history');
     const h=records.filter(r=>validMinute(r)&&(r.length===4||!lastDevice||r[4]===lastDevice));
-    if(h.length!==records.length){rejectedCount+=records.length-h.length;if(!h.length||data.length)throw Error('Incomplete history')}
+    if(h.length!==records.length){auditEvent('invalidHistory',records.length-h.length);rejectedCount+=records.length-h.length;if(!h.length||data.length)throw Error('Incomplete history')}
     const seen=new Set(),rows=[];
     let part=0;
     for(const [order,r] of h.entries()){
@@ -800,7 +826,7 @@ async function pollHistory(){
     showUndated(h.filter(r=>!r[0]));
     data=rows;lastSync=Date.now();historyStatus=h.length===records.length?'':'Incomplete history';
     syncStatus();render();
-  }catch{if(!obsolete()){historyStatus='Minute history stale or unavailable · retrying';syncStatus()}}
+  }catch{if(!obsolete()){auditEvent('historyFailure');historyStatus='Minute history stale or unavailable · retrying';syncStatus()}}
 }
 
 // ---------- Conversion ----------
@@ -835,11 +861,11 @@ function handleLine(line) {
   if(!line.startsWith('MON='))log(/^CAL_|^CLOCK/.test(line)?line.split('=')[0]:'Serial status');
   if(line==='CAL_OK'){diagnostic('Capture accepted by monitor');return;}
   if(line==='CLOCK_ERROR')return notice('Clock update failed','Check your computer clock and reconnect.');
-  if (line === 'CAL_ERROR') { notice('Calibration was not saved', 'Retry once stable. The sample may have changed. Check buffer order, clock and storage.'); return; }
+  if (line === 'CAL_ERROR') { auditEvent('calibrationRejected');notice('Calibration was not saved', 'Retry once stable. The sample may have changed. Check buffer order, clock and storage.'); return; }
   if (line.startsWith('MON=')) {
     let n;
-    try{n=JSON.parse(line.slice(4))}catch{++rejectedCount;syncStatus();return}
-    if(!port||!validFrame(n)){++rejectedCount;syncStatus();return}
+    try{n=JSON.parse(line.slice(4))}catch{++rejectedCount;auditEvent('invalid');syncStatus();return}
+    if(!port||!validFrame(n)){++rejectedCount;auditEvent('invalid');syncStatus();return}
     if (n.t == null) {
       sendUsb('TIME=' + Date.now()).catch(() => { diagnostic('USB clock initialization failed'); });
     }
@@ -986,6 +1012,7 @@ function showCredential(value,ap){
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(value);copy.textContent='Copied'}catch{copy.textContent='Select text manually'}};
   qr.hidden=!ap;qr.onclick=()=>{const c=box.querySelector('canvas');c.hidden=!c.hidden;if(!c.hidden)wifiQR(c,value)};
   close.onclick=closeCredential;box.onkeydown=e=>{if(e.key==='Escape')closeCredential()};
+  if(demoTimer)box.dataset.demoReport='';
   document.body.append(box);close.focus();setTimeout(()=>box.remove(),60000);
 }
 async function requestCredential(ap){
@@ -1004,7 +1031,71 @@ $('setClock').onclick=async()=>{
     else await sendUsb('SETTIME='+Date.now());
   }catch{notice('Clock update failed','Check the connection and edit key.')}
 };
-window.addEventListener('hashchange',()=>usbControls());
+// Collect only fixed event labels and numeric counters. Never retain a packet or error string.
+let audit=null,auditTimer;
+function auditEvent(kind,count=1){
+  if(!audit)return;
+  audit.counts[kind]=(audit.counts[kind]||0)+count;
+  if(kind==='accepted'||kind==='repeat')return;
+  audit.events.unshift({utc:new Date().toISOString(),kind,count});
+  if(audit.events.length>60)audit.events.pop();
+}
+function auditSnapshot(){
+  const n=boardState,elapsed=Math.round((tick()-audit.start)/1000);
+  const mode=demoTimer?'Demo':DEVICE?'Wi-Fi':port?'USB':requestedUSB?'USB waiting':'Offline';
+  const age=t=>t?Math.max(0,Math.round(tick()-t)):null;
+  return {dashboard:'1.6.2',utc:new Date().toISOString(),elapsed,mode,
+    firmware:compatible(n)?n.firmware:null,fresh:fresh(),ageMs:age(freshAt),
+    sample:uint(n?.sample)?n.sample:null,flags:uint(n?.flags)?n.flags:null,
+    checked:live&&!demoTimer&&fresh()?!live.reason:null,
+    lastIntervalMs:audit.interval,maxIntervalMs:audit.maxInterval,
+    boardStorage:typeof n?.storage==='boolean'?n.storage:null,
+    nvs:typeof n?.nvs==='boolean'?n.nvs:null,recovery:n?.recovery===true,
+    skipped:uint(n?.lost)?n.lost:null,segment:uint(n?.segment)?n.segment:null,
+    minuteSyncAgeMs:DEVICE&&lastSync?Math.max(0,Date.now()-lastSync):null,
+    archiveOpen:!!archiveDB,pending:unsaved.length,writing,conflict,writeWarning:!!trouble,
+    viewRows:data.length,undated:DEVICE?undated.length:0,
+    counts:{...audit.counts},events:audit.events.slice()};
+}
+function renderAudit(){
+  if(!audit)return;
+  const a=auditSnapshot(),c=a.counts,ms=x=>x==null?'—':x+' ms';
+  const status=b=>b==null?'unknown':b?'OK':'failed';
+  const rows=[
+    ['Connection',a.mode+' · '+(a.firmware||'—')+' · '+a.elapsed+' s'],
+    ['Frame age / last interval / longest', [a.ageMs,a.lastIntervalMs,a.maxIntervalMs].map(ms).join(' / ')],
+    ['Accepted / repeated / invalid',[c.accepted||0,c.repeat||0,c.invalid||0].join(' / ')],
+    ['Late / replay / sequence gaps',[c.late||0,c.replay||0,c.gap||0].join(' / ')],
+    ['Retries / poll failures / restarts',[c.retry||0,c.pollFailure||0,c.restart||0].join(' / ')],
+    ['Sample / flags / clock segment',[a.sample,a.flags,a.segment].map(v=>v??'—').join(' / ')],
+    ['Board history / NVS',status(a.boardStorage)+' / '+status(a.nvs)+(a.recovery?' · recovery':'')],
+    ['Browser archive',(!a.archiveOpen?'unavailable':a.conflict?'conflict':a.writeWarning?'write error':a.writing?'writing':'open')+' · '+a.pending+' pending'],
+    ['View / undated',a.viewRows+' / '+a.undated]
+  ];
+  if(DEVICE)rows.push(['Minute sync age',ms(a.minuteSyncAgeMs)]);
+  $('auditStats').replaceChildren(...rows.map(([label,value])=>{
+    const row=document.createElement('div'),out=document.createElement('output');
+    row.className='row';out.textContent=value;row.append(label,out);return row;
+  }));
+  const text=a.events.map(e=>e.utc.slice(11,23)+'  '+e.kind+(e.count>1?' × '+e.count:'')).join('\n')||'No events yet';
+  if($('auditEvents').textContent!==text)$('auditEvents').textContent=text;
+}
+function startAudit(){
+  clearInterval(auditTimer);
+  $('auditPanel').hidden=location.hash!=='#debug';
+  audit=null;
+  if($('auditPanel').hidden){stopDemo();return}
+  audit={start:tick(),counts:{},events:[],interval:null,maxInterval:null,previous:null};
+  renderAudit();auditTimer=setInterval(renderAudit,1000);
+}
+$('auditReset').onclick=startAudit;
+$('auditDownload').onclick=()=>{
+  if(!audit)return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(auditSnapshot(),null,2)],{type:'application/json'}));
+  a.download='ph-diagnostics-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+window.addEventListener('hashchange',()=>{usbControls();startAudit()});
 window.addEventListener('beforeunload',e=>{
   if(unsaved.length){e.preventDefault();e.returnValue=true}
 });
@@ -1016,15 +1107,16 @@ function usbControls(){
   $('pause').hidden=!fresh()||!modern(boardState)||!boardState.verified;
   $('raw').hidden=location.hash!=='#debug';
   $('archive').hidden=$('raw').hidden||DEVICE||!!demoTimer;
-  $('verify').textContent=boardState?.firmware==='1.6.1'&&!boardState.referenceReady?'Check reference buffer':'Confirm field readiness';
+  $('verify').textContent=supportsReference(boardState)&&!boardState.referenceReady?'Check reference buffer':'Confirm field readiness';
   $('disconnect').hidden=!requestedUSB;
   $('retry').hidden=!(selectedPort||DEVICE);
   $('pickFlash').disabled=!!(requestedUSB||port);
-  $('btnDemo').hidden=requestedUSB;
+  $('btnDemo').hidden=location.hash!=='#debug'||requestedUSB||DEVICE||!!port;
 }
 function backoff(){
   clearTimeout(retryTimer);
   if(!requestedUSB||!selectedPort)return;
+  auditEvent('retry');
   const delay=Math.min(20,2**Math.min(++attempts,5));
   setConn('warn','No data · USB retry in '+delay+'s');
   retryTimer=setTimeout(()=>openUSB(),delay*1000);
@@ -1093,7 +1185,7 @@ $('retry').onclick=async()=>{
 setInterval(()=>{
   const age=tick()-(freshAt||waitingAt||tick());
   if((requestedUSB||DEVICE)&&age>=9000&&(freshAt||waitingAt)){
-    diagnostic('No fresh readings for 9 seconds');
+    auditEvent('timeout');diagnostic('No fresh readings for 9 seconds');
     setConn('warn','No live data · retrying');
     closeCredential();freshAt=0;waitingAt=tick();recent=[];render();
     if(port&&reader)reader.cancel().catch(()=>{});
@@ -1112,12 +1204,14 @@ function nextDemoPh() {
 function stopDemo(){
   if(!demoTimer)return;
   clearInterval(demoTimer);demoTimer=null;
+  document.querySelectorAll('[data-demo-report] button').forEach(button=>button.click());
   data=demoBackup.data; cal=demoBackup.cal; demoBackup=null;
   historyOnly();$('btnDemo').textContent='Demo';setConn('','Not connected');render();
 }
 $('btnDemo').onclick=()=>{
   if(demoTimer)return stopDemo();
-  if(requestedUSB||DEVICE)return;
+  if(location.hash!=='#debug'||requestedUSB||DEVICE||port||pendingOpen)return;
+  demoPh=7.2;demoStep=0;
   saveData(); demoBackup={data,cal}; data=[];cal={...CAL_DEFAULT}; historyOnly();
   $('btnDemo').textContent='Stop demo';
   setConn('warn', 'Demo data');
@@ -1132,7 +1226,7 @@ $('btnDemo').onclick=()=>{
 // ---------- Calibration ----------
 async function capture(which) {
   if(!demoTimer&&!fresh())return notice('No fresh reading','Connect the board first.');
-  if (lastV == null) { notice('No reading yet', 'Connect the ESP32 (or start the Demo) so there is a probe voltage to capture.'); return; }
+  if (lastV == null) { notice('No reading yet', 'Connect the ESP32 so there is a probe voltage to capture.'); return; }
   if(!demoTimer){
     const n=boardState;
     if(!compatible(n))return notice('Update required','Install firmware 1.6 for a new calibration.');
@@ -1201,7 +1295,7 @@ async function saveCal(which) {
   render();
 }
 $('verify').onclick=async()=>{
-  if(boardState?.firmware!=='1.6.1')return notice('Update required','Install v1.6.1 to check a reference buffer.');
+  if(!supportsReference(boardState))return notice('Update required','Install v1.6.1 to check a reference buffer.');
   const validate=captureValidator('verify');
   if(!boardState.referenceReady){
     const answer=await showDialog({title:'Independent reference check',text:[
@@ -1675,6 +1769,7 @@ async function openReport(historyRows=data,exploratory=false){
   box.style.cssText = 'position:fixed;inset:0;z-index:1000;background:var(--bg);display:flex;flex-direction:column';
   box.innerHTML = `<div style="display:flex;justify-content:flex-end;padding:12px 24px;border-bottom:1px solid var(--border)"><button>Close report</button></div><iframe src="${url}" style="flex:1;width:100%;border:0"></iframe>`;
   box.querySelector('button').onclick = () => { box.remove(); URL.revokeObjectURL(url); };
+  if(demoTimer)box.dataset.demoReport='';
   document.body.append(box);
 };
 // Alert levels are fixed to the PP No. 22/2021 river standard (pH 6–9)
@@ -1902,6 +1997,7 @@ setInterval(showUpdated, 1000);
 
 addEventListener('resize', render);
 archiveReady=initArchive();
+startAudit();
 render();
 // Slide <details> sections open and closed instead of snapping
 document.querySelectorAll('details').forEach(d => d.querySelector('summary').addEventListener('click', e => {

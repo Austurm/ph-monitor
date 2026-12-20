@@ -10,7 +10,7 @@ root=Path(__file__).resolve().parents[1]
 base='https://austurm.github.io/ph-monitor/'
 manifest=json.loads((root/'firmware/manifest.json').read_text())
 version=manifest['version']
-assert version=='1.6.1' and manifest['new_install_prompt_erase'] is True
+assert version=='1.6.2' and manifest['new_install_prompt_erase'] is True
 build,=manifest['builds']
 assert build['chipFamily']=='ESP32'
 parts=build['parts']
