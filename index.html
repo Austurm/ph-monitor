@@ -187,7 +187,7 @@
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
       <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>Keep data by leaving “Erase device” unchecked</small></span></button>
-      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.3" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.4" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -200,7 +200,7 @@
       <div class="big none" id="ph">N/A</div>
       <div class="status" id="status" aria-live="polite">Waiting for data</div>
       <div id="quality"></div>
-      <div id="conTools"><button id="getKey" hidden>Wi-Fi edit key</button><button id="disconnect" hidden>Disconnect USB</button><button id="retry" hidden>Reconnect</button></div>
+      <div id="conTools"><button id="setClock" hidden>Correct clock</button><button id="getKey" hidden>Wi-Fi edit key</button><button id="disconnect" hidden>Disconnect USB</button><button id="retry" hidden>Reconnect</button></div>
       <div class="scale"><div class="marker" id="marker"></div></div>
       <div class="ticks"><span>0</span><span>7</span><span>14</span></div>
     </div>
@@ -210,7 +210,7 @@
       <div class="row"><span>Probe compensation</span><span id="atc">--</span></div>
       <div class="row"><span data-tip="Six fresh readings spanning at least 8 seconds within 0.020 V of each other.">Stability</span><span id="stable">—</span></div>
       <div class="row"><span>Firmware</span><span id="version">—</span></div>
-      <div id="capacity" class="warn12" role="alert"></div><div id="notice12" role="alert"></div>
+      <div class="warn12" id="browserWarning" role="alert"></div><div class="warn12" id="clockWarning" role="alert"></div><div id="capacity" class="warn12" role="alert"></div><div id="notice12" role="alert"></div>
       <p id="storageNote" role="status" hidden></p>
       <div class="row"><span>Min / Max</span><span id="minmax">--</span></div>
       <div class="row"><span>Readings</span><span id="count">0</span></div>
@@ -340,28 +340,66 @@ document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = svgIcon(el
 
 // ---------- State ----------
 // a damaged save (e.g. cut off by a full disk) must not stop the app loading
-function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
-const loadData = () => { const v = loadJSON('ph_data', []); return Array.isArray(v) ? v.filter(r => r && isFinite(r.t) && isFinite(r.ph)) : []; };
+const $ = id => document.getElementById(id);
+function storageWarning(){
+  $('browserWarning').textContent='Storage unavailable or damaged. Export readings before closing this tab.';
+}
+function readSaved(key){
+  try{return localStorage.getItem(key)}catch{storageWarning();return null}
+}
+function removeSaved(key){
+  try{localStorage.removeItem(key);return true}catch{storageWarning();return false}
+}
+function preserve(key,raw){
+  try{localStorage.setItem('recovery:'+key+':'+Date.now(),raw);return true}
+  catch{storageWarning();return false}
+}
+let protectHistory=false;
+function loadJSON(k,d){
+  const raw=readSaved(k);
+  if(raw==null)return d;
+  try{return JSON.parse(raw)??d}catch{
+    storageWarning();
+    if(k==='ph_data')protectHistory=!preserve(k,raw);
+    return d;
+  }
+}
+const optionalNumber=x=>x==null||Number.isFinite(x);
+const validRow=r=>r && Number.isFinite(r.t)&&Math.abs(r.t)<=8.64e15&&Number.isFinite(r.ph)&&optionalNumber(r.v)&&optionalNumber(r.temp);
+function loadData(){
+  const v=loadJSON('ph_data',[]);
+  const rows=Array.isArray(v)?v:[v];
+  const rejected=rows.filter(r=>!validRow(r));
+  if(rejected.length){
+    protectHistory=!preserve('ph_data',JSON.stringify(rejected));
+    $('browserWarning').textContent=protectHistory?'Damaged history left intact. Export new readings before closing.':'Skipped damaged readings. A recovery copy is in browser storage.';
+  }
+  return rows.filter(validRow);
+}
 let data = loadData();   // {t, ph, v, temp}
 const CAL_DEFAULT = { v686: 2.50, v400: 3.05, v918: null };   // typical PH-4502C values; 9.18 unset
-const calOk = c => c && isFinite(c.v686) && isFinite(c.v400) && Math.abs(c.v686 - c.v400) >= 0.05;
+const calOk = c => c && Number.isFinite(c.v686) && Number.isFinite(c.v400) && optionalNumber(c.v918) && (c.v918==null || (Math.abs(c.v918-c.v686)>=0.05 && (c.v918-c.v686)*(c.v400-c.v686)<0)) && Math.abs(c.v686 - c.v400) >= 0.05;
 let cal = loadJSON('ph_cal', null);
 if (!calOk(cal)) cal = { ...CAL_DEFAULT };
 cal = { ...CAL_DEFAULT, ...cal };   // older saves have no 9.18 / buffer value
-let boardState = null, usbClockSent = false, untimedCount = 0;
+let boardState = null, untimedCount = 0;
 let lastV = null, port = null, reader = null, demoTimer = null;
 let DEVICE = false, live = null;   // DEVICE = reading the ESP32 over WiFi
 let BASE = '', wifiTimers = [];    // BASE = ESP32 address ('' when the ESP32 itself serves this page)
-const $ = id => document.getElementById(id);
+
 
 // Live measurements are separate from historical samples and the demo.
 let freshAt=0, waitingAt=0, lastSampleId=null, recent=[], active=null, nextRecord=0;
 let selectedPort=null, usbRun=0, pendingOpen=false, requestedUSB=false, retryTimer, attempts=0;
 let demoBackup=null, wifiEpoch=0, trouble='', deviceInfo='';
 const rangeOK = p => Number.isFinite(p) && p>=0 && p<=14;
-const fresh = () => freshAt>0 && Date.now()-freshAt<9000;
+const tick=()=>performance.now()+1;
+let clockOffset=null;
+const fresh=()=>freshAt>0 && tick()-freshAt<9000;
 const validFrame = n => n && Number.isFinite(n.ph) && Number.isFinite(n.v) && n.v>=0 && n.v<=10 &&
-  (n.temp==null || Number.isFinite(n.temp)) && Number.isFinite(n.v400) && Number.isFinite(n.v686) && calOk(n);
+  (n.temp==null || Number.isFinite(n.temp)) && Number.isFinite(n.v400) && Number.isFinite(n.v686) && calOk(n) &&
+  [n.calTemp,n.draftMid,n.draftAcid,n.calAt,n.t].every(optionalNumber) &&
+  (!n.atc || Number.isFinite(n.calTemp)) && (n.calAt==null||Math.abs(n.calAt)<=8.64e15);
 const timeLabel=t=>t?new Date(t).toLocaleString():'Unknown';
 function flat(){
   return recent.length===16 && recent.at(-1).time-recent[0].time>=28000 &&
@@ -380,7 +418,7 @@ function assessment(n){
   const a=(n.v400-n.v686)/2.85, b=(n.v686-n.v918)/2.32;
   if(v.some(x=>!Number.isFinite(x)||x<0.5||x>4.5)||Math.abs(a)<0.03||Math.abs(a)>0.45||
      (v.length===3 && (a*b<=0 || Math.abs(b/a)<0.5 || Math.abs(b/a)>2)))return 'Check voltages';
-  if(n.firmware!=='1.3'||!Number.isFinite(n.calAt)||n.calAt<1.6e12)return 'Unverified';
+  if(n.firmware!=='1.4'||!Number.isFinite(n.calAt)||n.calAt<1.6e12)return 'Unverified';
   return n.calMask===7 && v.length===3?'3 points · plausible':'Incomplete';
 }
 function eligible(n){return assessment(n)==='3 points · plausible'}
@@ -413,12 +451,20 @@ function receive(n){
     render();return;
   }
   lastSampleId=n.sample;
-  const now=Date.now();
+  const now=tick(),wall=Date.now();
+  const offset=wall-now;
+  if(clockOffset!==null && Math.abs(offset-clockOffset)>3000){
+    const shift=Math.round(offset-clockOffset);
+    $('clockWarning').textContent='Browser clock changed by '+Math.round(shift/1000)+' s. Check exported dates.';
+    diagnostic($('clockWarning').textContent);
+    if(active)(active.clockChanges??=[]).push({at:wall,shift});
+  }
+  clockOffset=offset;
   if(!fresh()||now-freshAt>3500) recent=[];
   freshAt=now; attempts=0; waitingAt=0;
   recent.push({time:now,v:n.v}); if(recent.length>16) recent.shift();
   acceptBoard(n);
-  live={t:now,ph:n.ph,v:n.v,temp:n.temp??null};
+  live={t:wall,ph:n.ph,v:n.v,temp:n.temp??null};
   setConn('ok',DEVICE?'Connected (WiFi)':'Connected (USB)');
   if(active && flat()){
     finishSession();
@@ -533,11 +579,11 @@ async function refreshArchive(){
 $('sampling').onsubmit=e=>{
   e.preventDefault();
   if(!fresh()||demoTimer||!boardState)return notice('Live monitor required','Connect a real monitor and wait for a fresh reading.');
-  if(!eligible(boardState)||flat()||!rangeOK(live.ph))return notice('Check measurement first','Use firmware 1.3 and complete a fresh 6.86, 4.01, 9.18 calibration. Verify the probe responds and pH is in range.');
+  if(!eligible(boardState)||flat()||!rangeOK(live.ph))return notice('Check measurement first','Use firmware 1.4 and complete a fresh 6.86, 4.01, 9.18 calibration. Verify the probe responds and pH is in range.');
   if(saving||active)return;
   if(rescued)return notice('Storage full','Export your unsaved session and remove it first.');
   if(!$('site').value.trim()||!!$('lat').value!==!!$('lon').value)return notice('Check site details','Enter a site and either both coordinates or neither.');
-  active={id:String(Date.now()),start:Date.now(),site:$('site').value.trim(),latitude:$('lat').value,longitude:$('lon').value,
+  active={id:Date.now()+'-'+crypto.getRandomValues(new Uint32Array(1))[0],start:Date.now(),site:$('site').value.trim(),latitude:$('lat').value,longitude:$('lon').value,
     notes:$('notes').value.trim(),interval:+$('interval').value,...meta(),rows:[]};
   nextRecord=0;storeSession();refreshArchive();
 };
@@ -609,10 +655,28 @@ function showDialog({ title, text = [], ok = 'OK', cancel = null, danger = false
 const notice = (title, ...text) => showDialog({ title, text });
 
 // ---------- WiFi: read the ESP32 over the network ----------
-async function edit(path){
-  if(boardState?.firmware!=='1.3')throw Error('Install firmware 1.3 first');
+function captureValidator(which){
+  const initialVoltage=boardState?.v;
+  const revision=boardState?.token?.split(':')[1];
+  const draft=JSON.stringify([boardState?.draftMid,boardState?.draftAcid]);
+  return ()=>{
+    const n=boardState;
+    if(active||!fresh()||n?.firmware!=='1.4'||!revision||n.token?.split(':')[1]!==revision||
+       JSON.stringify([n.draftMid,n.draftAcid])!==draft)throw Error('Calibration changed');
+    if(which!=='reset'&&(Math.abs(n.v-initialVoltage)>0.02||!stable()||flat()||n.v<0.5||n.v>4.5||
+       (which!=='v686'&&n.draftMid==null)||(which==='v918'&&n.draftAcid==null)))
+      throw Error('Signal changed');
+    return n.token;
+  };
+}
+async function edit(path,validate=null){
+  const generation=wifiEpoch;
+  if(boardState?.firmware!=='1.4')throw Error('Install firmware 1.4 first');
   const key=await showDialog({title:'Authorize Wi-Fi edit',text:['Get the Wi-Fi edit key over USB first. Only use it on a trusted network.'],input:{placeholder:'16-character key'},cancel:'Cancel',ok:'Confirm'});
   if(!key)return false;
+  if(!DEVICE||generation!==wifiEpoch||(active&&path.startsWith('/api/time')))return false;
+  if(validate)path+='&token='+encodeURIComponent(validate());
+  if(path==='/api/time?correct=1')path+='&t='+Date.now();
   await api(path,{method:'POST',headers:{'X-Monitor-Key':key.toLowerCase()}});
   return true;
 }
@@ -628,14 +692,16 @@ async function initDevice() {
   startWifi('');
 }
 async function startWifi(base) {
-  wifiLive=[];historyOnly(); ++wifiEpoch; BASE = base; DEVICE = true; waitingAt=Date.now(); deviceInfo=location.host;
+  wifiLive=[];historyOnly(); const epoch=++wifiEpoch; BASE = base; DEVICE = true; waitingAt=tick(); deviceInfo=location.host;
   stopDemo();
   $('btnPick').style.display = $('btnDemo').style.display = 'none';
   $('btnWifi').innerHTML = 'Disconnect'; $('btnWifi').hidden = false;
   data.length = 0;
-  // The ESP32's hotspot has no internet clock, so give it this device's time (older firmware just ignores it)
-  try { await fetch(BASE + '/api/time?t=' + Date.now(), { method: 'POST' }); } catch {}
-  const epoch=wifiEpoch; await pollNow(); await pollHistory(); if(epoch!==wifiEpoch)return;
+  const current=()=>DEVICE&&epoch===wifiEpoch;
+  await pollNow();
+  if(!current())return;
+  await pollHistory();
+  if(!current())return;
   wifiTimers = [setInterval(pollNow, 2000), setInterval(pollHistory, 30000)];
 }
 function stopWifi() {
@@ -656,11 +722,11 @@ $('btnWifi').onclick = async () => {
     title: 'Connect over WiFi', icon: 'wifi', ok: 'Connect', cancel: 'Cancel',
     text: ['In the field: join the ESP32\'s own WiFi "pH-Monitor" (password phmonitor), then use 192.168.4.1. Easiest is to open http://192.168.4.1 straight in the browser.',
            'On normal WiFi: type the address the ESP32 printed in the Serial Monitor (e.g. 192.168.1.42).'],
-    input: { placeholder: '192.168.1.42', value: localStorage.getItem('ph_wifi') || '' }
+    input: { placeholder: '192.168.1.42', value: readSaved('ph_wifi') || '' }
   });
   if (!addr) return;
   addr = addr.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-  localStorage.setItem('ph_wifi', addr);
+  try{localStorage.setItem('ph_wifi',addr)}catch{storageWarning()}
   location.href = 'http://' + addr + '/';   // the ESP32 serves this dashboard itself; an https page can't fetch an http address
 };
 let wifiRequest=0, wifiAccepted=0;
@@ -670,7 +736,10 @@ async function pollNow(){
     const n=await api('/api/now');
     if(!DEVICE||epoch!==wifiEpoch||id<=wifiAccepted)return;
     wifiAccepted=id;
-    if(!n.t||n.t<1.6e12)fetch(BASE+'/api/time?t='+Date.now(),{method:'POST'}).catch(()=>{});
+    if(validFrame(n)&&(!n.t||n.t<1.6e12)){
+      try{await api('/api/time?t='+Date.now(),{method:'POST'})}catch{diagnostic('Clock initialization failed')}
+      if(!DEVICE||epoch!==wifiEpoch||id!==wifiAccepted)return;
+    }
     receive(n);
   }catch(e){if(DEVICE&&epoch===wifiEpoch)diagnostic('WiFi poll failed '+e.message);}
 }
@@ -693,7 +762,9 @@ function showUndated(rows) {
 }
 async function pollHistory() {
   try {
-    const epoch=wifiEpoch; const h = await api('/api/history');
+    const epoch=wifiEpoch; const records=await api('/api/history');
+    const h=records.filter(r=>Array.isArray(r)&&optionalNumber(r[0])&&(r[0]==null||Math.abs(r[0])<=8.64e15)&&Number.isFinite(r[1])&&optionalNumber(r[2])&&optionalNumber(r[3]));
+    if(h.length!==records.length)diagnostic('Skipped invalid board history.');
     if(epoch!==wifiEpoch)return;
     if (!DEVICE) return;
     const dated = r => Number.isFinite(r[0]) && r[0] >= 1.6e12;
@@ -702,7 +773,7 @@ async function pollHistory() {
     h.filter(dated).sort((a,b) => a[0]-b[0]).forEach(r =>
       data.push({ minute:true,t: r[0], ph: r[1], v: r[2], temp: r[3] ?? null }));
     render();
-  } catch { setConn('warn', 'History unavailable • retrying'); }
+  } catch { if(DEVICE)setConn('warn', 'History unavailable • retrying'); }
 }
 
 // ---------- Conversion ----------
@@ -730,14 +801,14 @@ function handleLine(line) {
   }
   log(line);
   if(line==='CAL_OK'){diagnostic('Capture accepted by monitor');return;}
-  if (line === 'CAL_ERROR') { notice('Calibration was not saved', 'Check the buffer order, probe connection and storage.'); return; }
+  if(line==='CLOCK_ERROR')return notice('Clock update failed','Check your computer clock and reconnect.');
+  if (line === 'CAL_ERROR') { notice('Calibration was not saved', 'Retry once stable. The sample may have changed. Check buffer order, clock and storage.'); return; }
   if (line.startsWith('MON=')) {
     let n;
     try { n = JSON.parse(line.slice(4)); } catch { return; }
     if (!port || !validFrame(n)) return diagnostic('Invalid MON frame');
-    if (!usbClockSent || n.t == null) {
-      usbClockSent = true;
-      sendUsb('TIME=' + Date.now()).catch(() => { usbClockSent = false; });
+    if (n.t == null) {
+      sendUsb('TIME=' + Date.now()).catch(() => { diagnostic('USB clock initialization failed'); });
     }
     receive(n);
     return;
@@ -749,17 +820,17 @@ function handleLine(line) {
   let ph = kv.PH, v = kv.V ?? null;
   if (v != null) { lastV = v; if (ph == null) ph = voltToPh(v); }
   if (ph == null || !isFinite(ph)) return;
-  addReading({ t: Date.now(), ph: +ph.toFixed(2), v, temp: kv.T ?? null });
+  addReading({ t: Date.now(), ph: +ph.toFixed(3), v, temp: kv.T ?? null });
 }
 
 function addReading(r) {
   data.push(r);
   if (data.length > 20000) data.shift();
-  if (Date.now() - lastSave > 30000) saveData();
+  if (tick() - lastSave > 30000) saveData();
   render();
 }
-let lastSave = 0;
-function saveData() { if (!DEVICE && !demoTimer) { storageWrite('ph_data',data); lastSave = Date.now(); } }
+let lastSave = -Infinity;
+function saveData() { if (!DEVICE && !demoTimer && !protectHistory) { storageWrite('ph_data',data); lastSave = tick(); } }
 addEventListener('pagehide', saveData);
 addEventListener('visibilitychange', () => { if (document.hidden) saveData(); });
 
@@ -803,8 +874,19 @@ let usbTask=null;
 $('getKey').onclick=async()=>{
   try{await sendUsb('EDITKEY');}catch{notice('Connect over USB','Reconnect and try again.')}
 };
+$('setClock').onclick=async()=>{
+  if(active)return notice('Finish sampling first','End the session before correcting the clock.');
+  const epoch=wifiEpoch,run=usbRun;
+  if(!await showDialog({title:'Correct board clock?',text:['Board: '+timeLabel(boardState?.t),'Browser: '+timeLabel(Date.now()),'This changes future timestamps. Earlier dated readings stay unchanged.'],ok:'Correct clock',cancel:'Cancel'}))return;
+  if(!fresh()||active||epoch!==wifiEpoch||run!==usbRun)return;
+  try{
+    if(DEVICE){if(await edit('/api/time?correct=1'))await pollNow()}
+    else await sendUsb('SETTIME='+Date.now());
+  }catch{notice('Clock update failed','Check the connection and edit key.')}
+};
 function usbControls(){
-  $('getKey').hidden=!port||boardState?.firmware!=='1.3';
+  $('setClock').hidden=!fresh()||boardState?.firmware!=='1.4';
+  $('getKey').hidden=!port||boardState?.firmware!=='1.4';
   $('disconnect').hidden=!requestedUSB;
   $('retry').hidden=!(selectedPort||DEVICE);
   $('pickFlash').disabled=!!(requestedUSB||port||active);
@@ -831,7 +913,7 @@ async function openUSB(){
   if(usbTask||!selectedPort||DEVICE)return;
   requestedUSB=true;
   const run=++usbRun, target=selectedPort;
-  waitingAt=Date.now(); usbClockSent=false; usbControls();
+  waitingAt=tick(); usbControls();
   const info=target.getInfo?.()||{};
   const hex=v=>v==null?'—':v.toString(16).toUpperCase().padStart(4,'0');
   deviceInfo='USB '+hex(info.usbVendorId)+':'+hex(info.usbProductId)+' · 115200 baud';
@@ -879,11 +961,11 @@ $('retry').onclick=async()=>{
   stopDemo();await stopUSB(false);attempts=0;openUSB();
 };
 setInterval(()=>{
-  const age=Date.now()-(freshAt||waitingAt||Date.now());
+  const age=tick()-(freshAt||waitingAt||tick());
   if((requestedUSB||DEVICE)&&age>=9000&&(freshAt||waitingAt)){
     diagnostic('No fresh readings for 9 seconds');
     setConn('warn','No live data · retrying');
-    freshAt=0;waitingAt=Date.now();recent=[];sessionLabel();render();
+    freshAt=0;waitingAt=tick();recent=[];sessionLabel();render();
     if(port&&reader)reader.cancel().catch(()=>{});
   }
 },500);
@@ -924,7 +1006,7 @@ async function capture(which) {
   if (lastV == null) { notice('No reading yet', 'Connect the ESP32 (or start the Demo) so there is a probe voltage to capture.'); return; }
   if(!demoTimer){
     const n=boardState;
-    if(n?.firmware!=='1.3')return notice('Update required','Install firmware 1.3 for a new calibration.');
+    if(n?.firmware!=='1.4')return notice('Update required','Install firmware 1.4 for a new calibration.');
     if(which!=='v686' && n.draftMid==null || which==='v918' && n.draftAcid==null)
       return notice('Capture in order','Start with 6.86, then 4.01, then 9.18. Finish within 30 minutes.');
     if(flat() || lastV<0.5 || lastV>4.5)return notice('Check probe response','Flat signal or voltage out of range. Verify the probe and wiring.');
@@ -954,14 +1036,15 @@ async function saveCal(which) {
       return notice('Waiting for the monitor', 'Wait for a reading from the updated firmware before calibrating.');
     }
     try {
+      const validate=captureValidator(which);
       if (DEVICE) {
-        if(!await edit('/api/cal?capture='+which))return;
+        if(!await edit('/api/cal?capture='+which,validate))return;
         await pollNow();
       } else {
-        await sendUsb('CAPTURE=' + which);
+        await sendUsb('CAPTURE='+which+','+validate());
         // The board will send the resulting calibration and pH with MON=.
       }
-    } catch { notice('Calibration not confirmed', 'Check the edit key, clock, connection and buffer order.'); }
+    } catch { notice('Calibration not confirmed', 'Wait for stable readings and retry. Check the edit key, clock and buffer order.'); }
     return;
   }
   if (which === 'reset') {
@@ -984,7 +1067,8 @@ $('btnClear').onclick = async () => {
   if (!await showDialog({ title: 'Delete all readings?', icon: 'trash', danger: true, ok: 'Delete', cancel: 'Cancel',
     text: ['This removes all ' + (data.length + untimedCount) + ' readings' + (DEVICE ? ' stored on the ESP32.' : ' saved in this browser.'), "Open a Report first if you want to keep them. This can't be undone."] })) return;
   if (DEVICE) { try { if(await edit('/api/clear')){wifiLive=[];return pollHistory();}return; } catch { return notice('Could not clear history', 'Check the Wi-Fi edit key, firmware version and storage.'); } }
-  data.length = 0; localStorage.removeItem('ph_data'); render();
+  if(!removeSaved('ph_data'))return notice('Clear failed','Browser storage is unavailable. Readings are still in memory.');
+  protectHistory=false;data.length=0;render();
 };
 // ---------- Exports ----------
 const pad = n => String(n).padStart(2, '0');
@@ -999,7 +1083,7 @@ function dataSource(){return data;}
 async function openReport(session) {
   const rows=session?session.rows:dataSource();
   if(!rows.length)return notice('No samples','Wait for a reading first.');
-  const data=rows.filter(r=>rangeOK(r.ph)), excluded=rows.length-data.length;
+  const data=rows.filter(r=>validRow(r)&&rangeOK(r.ph)), excluded=rows.length-data.length;
   if(!data.length)return notice('No valid pH readings','All samples are outside 0–14. Check the probe and calibration.');
   const {rows:ignored,...details}=session||{site:demoTimer?'SIMULATED DEMO':DEVICE?'Board history':'Browser history',connection:demoTimer?'Demo':DEVICE?'Wi-Fi':'USB',firmware:'Unknown',quality:'Historical calibration unknown',calibrationDate:'Unknown',buffers:[],referenceC:null,compensation:'Unknown'};
   const title=demoTimer&&!session?'Demo · simulated readings':'Freshwater pH Report';
@@ -1007,7 +1091,8 @@ async function openReport(session) {
     [details.site,details.latitude?details.latitude+', '+details.longitude:'',details.connection,details.interval?details.interval+' s interval':'', 'Firmware '+details.firmware].filter(Boolean).join(' · '),
     'Calibration · '+details.quality+' · '+details.calibrationDate,
     'Buffers (V) · '+(details.buffers.join(' / ')||'Unknown')+' · Reference '+(details.referenceC??'—')+' °C · Compensation '+details.compensation,
-    excluded+' outside 0–14 excluded · '+(session?data.filter(r=>r.stable).length+' stable samples · ':'')+'pH alone cannot confirm water safety.',
+    excluded+' invalid readings excluded · '+(session?data.filter(r=>r.stable).length+' stable samples · ':'')+'pH alone cannot confirm water safety.',
+    details.clockChanges?.length?'Clock changed during sampling. Check timestamps.':'',
     details.notes||''
   ].filter(Boolean);
   const escaped=x=>x.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -1122,8 +1207,8 @@ async function openReport(session) {
     <p class="sub">${new Date(first).toLocaleString()} – ${new Date(last).toLocaleString()} · ${n} readings</p>
     <div id="context" style="margin-bottom:18px;overflow-wrap:anywhere;line-height:1.6">${summary.map(x=>'<div>'+escaped(x)+'</div>').join('')}</div>
     <div class="stats">
-      <div class="stat"><div class="k">Average pH</div><div class="v">${avg.toFixed(2)}</div></div>
-      <div class="stat"><div class="k">Lowest / highest</div><div class="v">${Math.min(...phs).toFixed(2)} / ${Math.max(...phs).toFixed(2)}</div></div>
+      <div class="stat"><div class="k">Average pH</div><div class="v">${avg.toFixed(3)}</div></div>
+      <div class="stat"><div class="k">Lowest / highest</div><div class="v">${Math.min(...phs).toFixed(3)} / ${Math.max(...phs).toFixed(3)}</div></div>
       <div class="stat"><div class="k">Within ${th}–${hi}</div><div class="v ok">${pct(safe)}</div></div>
       <div class="stat"><div class="k">Outside ${th}–${hi}</div><div class="v warn">${pct(n - safe)}</div></div>
     </div>
@@ -1228,7 +1313,7 @@ async function openReport(session) {
         });
         $('rows').innerHTML = list.length ? list.slice(0,300).map(r => {
           const s = status(r[1]);
-          return '<tr><td>' + fmtD(r[0]) + '</td><td>' + fmtT(r[0]) + '</td><td class="num"><b>' + r[1].toFixed(2) + '</b></td>' +
+          return '<tr><td>' + fmtD(r[0]) + '</td><td>' + fmtT(r[0]) + '</td><td class="num"><b>' + r[1].toFixed(3) + '</b></td>' +
                  '<td><span class="pill ' + s[1] + '">' + s[0] + '</span></td>' +
                  '<td class="num">' + (r[2] != null ? r[2].toFixed(3) : '–') + '</td>' +
                  '<td class="num">' + (r[3] != null ? r[3].toFixed(1) : '–') + '</td></tr>';
@@ -1292,7 +1377,7 @@ async function openReport(session) {
           g.fillStyle = '#1f2328'; font('400', 20); y -= 13;
           cell(fmtD(r[0]), 0); cell(fmtT(r[0]), 1);
           cell(r[2] != null ? r[2].toFixed(3) : '–', 4); cell(r[3] != null ? r[3].toFixed(1) : '–', 5);
-          font('700', 20); cell(r[1].toFixed(2), 2);
+          font('700', 20); cell(r[1].toFixed(3), 2);
           g.fillStyle = s[1] === 'ok' ? '#1a7f37' : '#9a6700'; font('600', 19); cell(s[0], 3);
           y += 13; g.fillStyle = '#eef1f4'; g.fillRect(M, y, cw, 1);
         }
@@ -1370,7 +1455,7 @@ async function openReport(session) {
 };
 // Alert levels are fixed to the PP No. 22/2021 river standard (pH 6–9)
 const ALERT_LO = 6, ALERT_HI = 9;   // PP 22/2021 river standard; Permenkes 2/2023 drinking water
-['ph_thresh', 'ph_threshHi'].forEach(k => localStorage.removeItem(k));   // forget old custom levels
+['ph_thresh', 'ph_threshHi'].forEach(removeSaved);   // forget old custom levels
 
 function log(s) { const el = $('log'); el.textContent += s + '\n'; if (el.textContent.length > 5000) el.textContent = el.textContent.slice(-4000); el.scrollTop = el.scrollHeight; }
 
@@ -1399,21 +1484,21 @@ function render() {
   $('quality').textContent=demoTimer?'Simulated samples':!fresh()?'No live measurement':quality;
   $('quality').className=quality.startsWith('3 points')&&fresh()?'':'warn12';
   $('version').textContent=boardState?.firmware|| (fresh()?'Legacy / unknown':'—');
-  $('calInfo').textContent=quality+' · Last capture '+timeLabel(boardState?.calAt);
+  $('calInfo').textContent=quality+' · Last capture '+timeLabel(boardState?.calAt)+' · Board time '+timeLabel(boardState?.t);
   $('stable').textContent=fresh()?(flat()?'Flat signal · check probe':stable()?'Stable':'Settling'):'—';
   $('diag').textContent=(deviceInfo||'No device selected')+' · '+(fresh()?'Live':'No fresh frame')+' · '+$('version').textContent;
   usbControls();sessionLabel();
   if(!fresh()&&!demoTimer){$('atc').textContent='—';}
 
   if (!last) { $('ph').textContent = 'N/A'; $('ph').classList.add('none'); $('ph').style.color = ''; $('marker').style.display = 'none'; $('status').textContent = 'Waiting for data'; $('chip').style.background = ''; $('volt').textContent = $('temp').textContent = $('minmax').textContent = '--'; $('updated').textContent = ''; redraw(); return; }
-  $('ph').textContent = last.ph.toFixed(2); $('ph').classList.remove('none');
+  $('ph').textContent = last.ph.toFixed(3); $('ph').classList.remove('none');
   $('marker').style.display = 'block';
   $('marker').style.transform = 'translateX(' + (Math.max(0, Math.min(14, last.ph)) / 14 * 100) + '%)';
   lastT = last.t; showUpdated();
   $('volt').textContent = last.v != null ? last.v.toFixed(3) + ' V' : '--';
   $('temp').textContent = last.temp != null ? (+last.temp).toFixed(1) + ' °C' : '--';
   const phs = data.map(d => d.ph).filter(rangeOK);
-  $('minmax').textContent = phs.length ? Math.min(...phs).toFixed(2) + ' / ' + Math.max(...phs).toFixed(2) : '--';
+  $('minmax').textContent = phs.length ? Math.min(...phs).toFixed(3) + ' / ' + Math.max(...phs).toFixed(3) : '--';
   let color, text;
   if (!rangeOK(last.ph)) {color='var(--bad)';text='Invalid pH · check calibration';}
   else if (last.ph < ALERT_LO || last.ph > ALERT_HI) {color='var(--warn)';text='Outside 6–9';}
@@ -1511,7 +1596,7 @@ function redraw() {
   const traceRows=v;
   trace('vGraph','v',traceRows,'#4fb0a0');trace('tGraph','temp',traceRows,'#d7a24c');
   if (v.length) { const p = v.map(d => d.ph);
-    $('chart').setAttribute('aria-label', `pH chart, ${v.length} readings from ${new Date(v[0].t).toLocaleTimeString()} to ${new Date(v[v.length - 1].t).toLocaleTimeString()}, lowest ${Math.min(...p).toFixed(2)}, highest ${Math.max(...p).toFixed(2)}, latest ${p[p.length - 1].toFixed(2)}`); }
+    $('chart').setAttribute('aria-label', `pH chart, ${v.length} readings from ${new Date(v[0].t).toLocaleTimeString()} to ${new Date(v[v.length - 1].t).toLocaleTimeString()}, lowest ${Math.min(...p).toFixed(3)}, highest ${Math.max(...p).toFixed(3)}, latest ${p[p.length - 1].toFixed(3)}`); }
   else $('chart').setAttribute('aria-label', 'pH chart, no readings yet');
 }
 $('tf').onclick = e => { const b = e.target.closest('button'); if (!b) return;
@@ -1545,7 +1630,7 @@ function drawCross(g, css) {
   g.beginPath(); g.moveTo(Math.round(cx) + .5, T); g.lineTo(Math.round(cx) + .5, T + ph); g.stroke(); g.setLineDash([]);
   g.fillStyle = css('--card'); g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill();
   g.fillStyle = css('--text'); g.beginPath(); g.arc(cx, cy, 3.5, 0, 7); g.fill();
-  const txt = d.ph.toFixed(2) + '  ·  ' + new Date(d.t).toLocaleTimeString();
+  const txt = d.ph.toFixed(3) + '  ·  ' + new Date(d.t).toLocaleTimeString();
   g.font = '500 12px system-ui, "Segoe UI", sans-serif';
   const w = g.measureText(txt).width + 20, h = 28;
   let bx = cx + 12; if (bx + w > W - R) bx = cx - 12 - w;
@@ -1554,7 +1639,7 @@ function drawCross(g, css) {
   g.beginPath(); g.roundRect(bx, by, w, h, 8); g.fill(); g.stroke();
   g.fillStyle = css('--text'); g.fillText(txt, bx + 10, by + 18);
 }
-$('chart').addEventListener('mousemove', e => { if (!chartMap || !data.length) return; hoverX = e.offsetX; redraw(); });
+$('chart').addEventListener('mousemove', e => { if (!chartMap?.pts?.length) return; hoverX = e.offsetX; redraw(); });
 $('chart').addEventListener('mouseleave', () => { hoverX = null; redraw(); });
 
 // ---------- Connection pill, "updated" time ----------
@@ -1562,14 +1647,14 @@ let lastT = null;
 function setConn(state, text) { $('conn').innerHTML = `<i style="background:${state ? `var(--${state})` : 'var(--muted)'}"></i>${text}`; }
 function showUpdated() {
   if (!lastT) return;
-  const s = Math.round((Date.now() - lastT) / 1000);
+  const s = Math.round((fresh()?tick()-freshAt:Date.now()-lastT)/1000);
   $('updated').textContent = !fresh()&&!demoTimer?'Last saved '+new Date(lastT).toLocaleString():s < 5 ? 'Updated just now' : s < 60 ? `Updated ${s}s ago` : s < 3600 ? `Updated ${Math.round(s / 60)} min ago` : 'Updated ' + new Date(lastT).toLocaleString();
 }
 setInterval(showUpdated, 1000);
 
 
 addEventListener('resize', render);
-localStorage.removeItem('ph_theme');
+removeSaved('ph_theme');
 refreshArchive();render();
 // Slide <details> sections open and closed instead of snapping
 document.querySelectorAll('details').forEach(d => d.querySelector('summary').addEventListener('click', e => {

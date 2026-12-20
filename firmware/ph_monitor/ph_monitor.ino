@@ -58,7 +58,25 @@ WebServer server(80);
 String editKey;
 float draftMid = NAN, draftAcid = NAN, draftTemp = NAN;
 uint32_t draftStart = 0;
-void clearDraft() { draftMid = draftAcid = draftTemp = NAN; }
+uint32_t revision = 0, measuredAt = 0;
+float voltageWindow[6];
+unsigned windowCount = 0;
+void observeVoltage() {
+  if (millis() - measuredAt > 3500) windowCount = 0;
+  measuredAt = millis();
+  if (windowCount == 6) {
+    for (int i = 1; i < 6; ++i) voltageWindow[i-1] = voltageWindow[i];
+    --windowCount;
+  }
+  voltageWindow[windowCount++] = curV;
+}
+String captureToken() { return String(sampleId) + ":" + String(revision); }
+bool stableSample() {
+  if (windowCount != 6 || millis() - measuredAt > 3000) return false;
+  auto limits = std::minmax_element(voltageWindow, voltageWindow + 6);
+  return *limits.second - *limits.first <= 0.02001f;
+}
+void clearDraft() { ++revision; draftMid = draftAcid = draftTemp = NAN; }
 bool authorizeEdit() {
   if (editKey.length() == 16 && server.header("X-Monitor-Key") == editKey) return true;
   server.send(403, "application/json", "{}");
@@ -152,6 +170,11 @@ bool saveAllHistory() {
   f.close();
   File check = LittleFS.open("/hist.tmp", "r");
   if (!check || check.size() != histCount * sizeof(Rec)) return false;
+  for (int i=0; i<histCount; ++i) {
+    Rec copy;
+    if (check.read((uint8_t*)&copy, sizeof(copy)) != sizeof(copy) ||
+        memcmp(&copy, &hist[(start+i)%HIST], sizeof(copy)) != 0) return false;
+  }
   check.close();
   return LittleFS.rename("/hist.tmp", HIST_FILE); // Atomic replacement on LittleFS
 }
@@ -164,14 +187,38 @@ bool loadHistory() {
   if (!f) return false;
   const size_t bytes = f.size();
   Rec r;
-  for (size_t n = 0; n < bytes; n += sizeof(Rec)) {
+  const size_t complete = bytes - bytes % sizeof(Rec);
+  for (size_t n = 0; n < complete; n += sizeof(Rec)) {
     if (f.read((uint8_t*)&r, sizeof(Rec)) != sizeof(Rec)) return false;
+    if (!isfinite(r.ph) || !isfinite(r.v) || r.v < 0 || r.v > 10 ||
+        (!isnan(r.temp) && !validTemp(r.temp))) return false;
     pushHist(r);
   }
-  return true;
+  if (bytes == complete) return true;
+
+  // A short read of a complete record is an I/O error. Only repair a known
+  // trailing fragment after preserving and comparing the original byte for byte.
+  if (!f.seek(0)) return false;
+  File backup = LittleFS.open("/hist.bad", "w");
+  if (!backup) return false;
+  uint8_t block[256], copy[256];
+  for (size_t n=0; n<bytes; n+=sizeof(block)) {
+    size_t len = std::min(sizeof(block), bytes-n);
+    if (f.read(block,len)!=len || backup.write(block,len)!=len) return false;
+  }
+  backup.close();
+  File saved = LittleFS.open("/hist.bad","r");
+  if (!saved || saved.size()!=bytes || !f.seek(0)) return false;
+  for (size_t n=0; n<bytes; n+=sizeof(block)) {
+    size_t len = std::min(sizeof(block), bytes-n);
+    if (f.read(block,len)!=len || saved.read(copy,len)!=len || memcmp(block,copy,len)) return false;
+  }
+  saved.close();
+  f.close();
+  historyMounted = true;
+  return saveAllHistory();
 }
-// Only uptime samples from this boot can be assigned a known absolute time.
-// Older undated records stay in the log as undated, including across restarts.
+
 void resolveTime() {
   if (!pendingThisBoot) return;
   uint32_t now = nowUnix();
@@ -205,7 +252,8 @@ void addHistory() {
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.3\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.4\",\"sample\":") + sampleId +
+         ",\"token\":\"" + captureToken() + "\"" +
          ",\"draftMid\":" + num(draftMid,5) + ",\"draftAcid\":" + num(draftAcid,5) +
          ",\"calMask\":" + captured + ",\"calAt\":" + timestamp(calSavedAt) +
          ",\"t\":" + timestamp(nowUnix()) + ",\"ph\":" + num(curPh, 3) + ",\"v\":" + num(curV, 5) +
@@ -222,7 +270,7 @@ void sendHistory() {
   int start = (histHead - histCount + HIST) % HIST;
   for (int i = 0; i < histCount; i++) {
     const Rec& r = hist[(start + i) % HIST];
-    chunk += String(i ? "," : "") + "[" + timestamp(r.t) + "," + num(r.ph, 2) + "," + num(r.v, 4) +
+    chunk += String(i ? "," : "") + "[" + timestamp(r.t) + "," + num(r.ph, 3) + "," + num(r.v, 4) +
              "," + num(r.temp, 1) + "]";
     if (chunk.length() > 1000) { server.sendContent(chunk); chunk = ""; }
   }
@@ -268,7 +316,8 @@ void loadCal() {
   }
   if (validCal(a[0], a[1], a[2], a[3])) useCal(a);
 }
-bool changeCal(String key) {
+bool changeCal(String key, String token) {
+  if (token != captureToken() || (key != "reset" && !stableSample())) return false;
   // Keep the working calibration intact until the entire set is saved.
   float a[] = {2.50f, 3.05f, NAN, NAN};
   uint32_t mask = 0;
@@ -285,7 +334,7 @@ bool changeCal(String key) {
     float acid = key == "v400" ? curV : draftAcid;
     float slope = (acid - draftMid) / 2.85f;
     if (!isfinite(slope) || fabsf(slope) < 0.03f || fabsf(slope) > 0.45f) return false;
-    if (key == "v400") { draftAcid = curV; return true; }
+    if (key == "v400") { draftAcid = curV; ++revision; return true; }
     float ratio = (draftMid - curV) / 2.32f / slope;
     if (key != "v918" || ratio < 0.5f || ratio > 2.0f || !nowUnix()) return false;
     a[0] = draftMid; a[1] = acid; a[2] = curV; a[3] = draftTemp;
@@ -303,10 +352,12 @@ bool changeCal(String key) {
 }
 void handleCal() {
   if (!authorizeEdit()) return;
-  if (!changeCal(server.arg("capture"))) { server.send(400, "application/json", "{}"); return; }
+  if (!changeCal(server.arg("capture"), server.arg("token"))) { server.send(400, "application/json", "{}"); return; }
   sendNow();
 }
-bool syncClock(String ms) {
+bool syncClock(String ms, bool explicitChange) {
+  uint32_t before = nowUnix();
+  if (before && !explicitChange) return false;
   if (ms.length() != 13) return false;
   for (int i = 0; i < 13; ++i) if (ms[i] < '0' || ms[i] > '9') return false;
   uint64_t val = strtoull(ms.c_str(), nullptr, 10);
@@ -315,6 +366,8 @@ bool syncClock(String ms) {
   tv.tv_sec = val / 1000;
   tv.tv_usec = (val % 1000) * 1000;
   if (settimeofday(&tv, nullptr) != 0) return false;
+  Serial.printf("CLOCK=%lu->%lu\n", (unsigned long)before, (unsigned long)tv.tv_sec);
+  if (explicitChange) prefs.putULong64("lastClock", (uint64_t(before)<<32) | uint32_t(tv.tv_sec));
   resolveTime();
   return true;
 }
@@ -325,21 +378,26 @@ void readSerial() {
     if (c != '\n') { if (line.length() < 64) line += c; continue; }
     line.trim();
     if (line == "EDITKEY") Serial.println("KEY=" + editKey);
-    if (line.startsWith("TIME=")) syncClock(line.substring(5));
+    if (line.startsWith("TIME=")) syncClock(line.substring(5), false);
+    if (line.startsWith("SETTIME=")) Serial.println(syncClock(line.substring(8), true) ? "CLOCK_OK" : "CLOCK_ERROR");
     // Ignore legacy CAL= messages sent automatically by old dashboards.
     if (line.startsWith("CAPTURE=")) {
-      Serial.println(changeCal(line.substring(8)) ? "CAL_OK" : "CAL_ERROR");
+      int sep = line.indexOf(',', 8);
+      Serial.println(sep > 8 && changeCal(line.substring(8, sep), line.substring(sep+1)) ? "CAL_OK" : "CAL_ERROR");
       Serial.println("MON=" + stateJson());
     }
     line = "";
   }
 }
 void handleTime() {
-  server.send(syncClock(server.arg("t")) ? 200 : 400, "application/json", "{}");
+  bool correction = server.arg("correct") == "1";
+  if (correction && !authorizeEdit()) return;
+  server.send(syncClock(server.arg("t"), correction) ? 200 : 400, "application/json", "{}");
 }
 void handleClear() {
   if (!authorizeEdit()) return;
-  if (historyMounted &&
+  if (!historyMounted) { server.send(503, "application/json", "{}"); return; }
+  if ((LittleFS.exists("/hist.bad") && !LittleFS.remove("/hist.bad")) ||
       ((LittleFS.exists("/hist.tmp") && !LittleFS.remove("/hist.tmp")) ||
        (LittleFS.exists(HIST_FILE) && !LittleFS.remove(HIST_FILE)))) {
     server.send(500, "application/json", "{}"); return;
@@ -367,6 +425,7 @@ void setup() {
   // Own hotspot always on (for the field); also join normal WiFi if it's been filled in
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(AP_SSID, AP_PASS);
+  revision = esp_random();
   editKey = prefs.getString("wifiEdit", "");
   if (editKey.length() != 16) {
     char key[17];
@@ -416,6 +475,7 @@ void loop() {
     lastSample = ms;
     ++sampleId;
     curV = readVolts();
+    observeVoltage();
     curT = readTemp();
     curPh = toPh(curV);
     Serial.println("MON=" + stateJson());
