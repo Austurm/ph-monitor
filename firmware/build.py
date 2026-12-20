@@ -26,7 +26,7 @@ def package(build):
               ('partitions.bin', 0x8000, 0x9000, 'ph_monitor.ino.partitions.bin'),
               ('boot_app0.bin', 0xe000, 0x10000, 'boot_app0.bin'),
               ('application.bin', 0x10000, 0x150000, 'ph_monitor.ino.bin')]
-    if parts != [dict(path=name,offset=start) for name,start,_,_ in layout]:
+    if parts != [dict(path=name + ('?v=' + manifest['version'] if name == 'application.bin' else ''), offset=start) for name,start,_,_ in layout]:
         raise ValueError('Unexpected flash offsets')
     files = {}
     for name,start,limit,src in layout:

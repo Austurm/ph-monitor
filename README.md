@@ -9,7 +9,7 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 ## Features
 
 - **Live pH chart** with timeframes (15m, 1h, 6h, 24h, all), scroll-to-zoom, drag to pan, and a crosshair that shows the exact pH and time of any reading
-- **Current pH** with an indicator-colour swatch, a 0–14 indicator strip and a status: drinking-water range (6.5–8.5), freshwater safe (6–9) or outside 6–9
+- **Current pH** shows whether the reading falls within the configured limits (6 to 9). pH alone cannot establish water safety. Reports exclude pH outside 0 to 14.
 - **Three-point calibration** with pH 4.01, 6.86 and 9.18 buffers (separate acid and basic slopes), saved on the ESP32 whether you calibrate over USB or WiFi
 - **Water temperature** from a DS18B20 and automatic electrode slope compensation when a calibration temperature is available
 - **Fixed alert levels** at pH 6 and 9 (Indonesian standard PP No. 22/2021), drawn as dashed lines on the chart and counted in the report
@@ -25,6 +25,16 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 | First time (new ESP32) | Plug it in by USB, open the app in Chrome or Edge, then **Connect → Install firmware**. Only needed once. |
 | Lab / at home | Plug the ESP32 into a laptop by USB-C, open the app in Chrome or Edge, then **Connect → USB cable** |
 | In the field | Join the WiFi network **pH-Monitor** (password `phmonitor`) and open **http://192.168.4.1**, or use **Connect → WiFi** in the app |
+
+Choose the USB port manually and close other serial monitors first. The dashboard waits for valid readings before showing a connection. If readings stop for nine seconds, check diagnostics and copy the log. Use Reconnect if automatic recovery fails. Historical readings are separate from live values.
+
+## Sampling sessions
+
+Start a session for each site. Enter the coordinates, date and field notes, select a sampling interval and keep the dashboard open. USB and WiFi sessions offer the same intervals. Watch the pH, voltage and temperature charts for changes. Stability and calibration quality are screening aids. Verify accuracy with known buffers.
+
+End the session and export its report as PDF, CSV or JSON. Sessions stay in the browser on the site where you recorded them. Export before clearing browser storage or switching devices. Demo readings are isolated from field data.
+
+Update to 1.2 for the new offline dashboard, firmware identification and calibration records. Leave **Erase device** unchecked. Older calibration values may show an unknown date until you capture fresh buffers with the clock synchronized.
 
 ## Wiring
 
@@ -52,7 +62,7 @@ Check for a 4.7 kΩ pull-up between DAT and VCC on the adapter. Add one only if 
 
 Save a report as a backup. Use the [current dashboard](https://austurm.github.io/ph-monitor/) in Chrome or Edge. Refresh an old tab before installing. Choose **Connect → Install firmware**. **Leave “Erase device” unchecked.** Cancel if the installer says all data will be erased.
 
-Version 1.1 uses separate firmware parts. The normal update from 1.0 or 1.1 on the same default 4 MB ESP32 layout skips calibration (NVS) and history (LittleFS). An explicit erase, another partition layout or the old merged binary can still wipe data. The monitor reads existing calibration keys and 16-byte history records. A failed mount only initializes the known history partition if every byte is blank. If the storage warning appears, save a report before disconnecting power.
+Version 1.2 uses separate firmware parts. The normal update from 1.0, 1.1 or 1.2 on the same default 4 MB ESP32 layout skips calibration (NVS) and history (LittleFS). An explicit erase, another partition layout or the old merged binary can still wipe data. The monitor reads existing calibration keys and 16-byte history records. A failed mount only initializes the known history partition if every byte is blank. If the storage warning appears, save a report before disconnecting power.
 
 ## Before field day
 

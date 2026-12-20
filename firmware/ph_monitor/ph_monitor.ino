@@ -48,6 +48,8 @@ int histHead = 0, histCount = 0;
 // Calibration voltages (defaults until you calibrate). v918 = NAN until the pH 9.18 buffer is captured.
 float v686 = 2.50f, v400 = 3.05f, v918 = NAN;
 const float BUF4 = 4.01f;               // standard pH 4 buffer (potassium hydrogen phthalate, 4.005 at 25 °C)
+struct Calibration { float points[4]; uint32_t savedAt; uint32_t captured; };
+uint32_t calSavedAt = 0, captured = 0, sampleId = 0;
 float calTemp = NAN;  // Legacy calibration has no recorded reference temperature.
 float curV = NAN, curPh = NAN, curT = NAN;
 uint32_t lastSample = 0, lastLog = 0;
@@ -194,7 +196,9 @@ void addHistory() {
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return "{\"t\":" + timestamp(nowUnix()) + ",\"ph\":" + num(curPh, 3) + ",\"v\":" + num(curV, 5) +
+  return String("{\"firmware\":\"1.2\",\"sample\":") + sampleId +
+         ",\"calMask\":" + captured + ",\"calAt\":" + timestamp(calSavedAt) +
+         ",\"t\":" + timestamp(nowUnix()) + ",\"ph\":" + num(curPh, 3) + ",\"v\":" + num(curV, 5) +
          ",\"temp\":" + num(curT, 2) + ",\"v686\":" + num(v686, 5) + ",\"v400\":" + num(v400, 5) +
          ",\"v918\":" + num(v918, 5) + ",\"calTemp\":" + num(calTemp, 2) +
          ",\"atc\":" + (atcActive() ? "true" : "false") + ",\"storage\":" + (historyOK ? "true" : "false") + "}";
@@ -228,6 +232,15 @@ void useCal(const float* a) {
   v686 = a[0]; v400 = a[1]; v918 = a[2]; calTemp = a[3];
 }
 void loadCal() {
+  Calibration current;
+  if (prefs.getBytesLength("cal3") == sizeof(current) &&
+      prefs.getBytes("cal3", &current, sizeof(current)) == sizeof(current) &&
+      validCal(current.points[0], current.points[1], current.points[2], current.points[3])) {
+    useCal(current.points);
+    calSavedAt = current.savedAt;
+    captured = current.captured;
+    return;
+  }
   float a[4];
   if (prefs.getBytesLength("cal2") != sizeof(a) || prefs.getBytes("cal2", a, sizeof(a)) != sizeof(a)) {
     a[0] = prefs.getFloat("v686", v686);
@@ -244,7 +257,12 @@ bool changeCal(String key) {
   else if (key == "v400") a[1] = curV;
   else if (key == "v918") a[2] = curV;
   else return false;
-  if (!validCal(a[0], a[1], a[2], a[3]) || prefs.putBytes("cal2", a, sizeof(a)) != sizeof(a)) return false;
+  if (!validCal(a[0], a[1], a[2], a[3])) return false;
+  uint32_t mask = key == "reset" ? 0 : (captured | (key == "v686" ? 1 : key == "v400" ? 2 : 4));
+  Calibration next = {{a[0], a[1], a[2], a[3]}, mask ? nowUnix() : 0, mask};
+  if (prefs.putBytes("cal3", &next, sizeof(next)) != sizeof(next)) return false;
+  calSavedAt = next.savedAt;
+  captured = mask;
   useCal(a);
   curPh = toPh(curV);
   return true;
@@ -297,7 +315,7 @@ void handleClear() {
 // ---------- Setup / loop ----------
 void setup() {
   Serial.begin(115200);
-  analogSetPinAttenuation(PH_PIN, ADC_11db);
+  analogSetAttenuation(ADC_11db);
 
   prefs.begin("ph", false);
   loadCal();
@@ -350,6 +368,7 @@ void loop() {
   uint32_t ms = millis();
   if (ms - lastSample >= SAMPLE_MS) {
     lastSample = ms;
+    ++sampleId;
     curV = readVolts();
     curT = readTemp();
     curPh = toPh(curV);

@@ -156,6 +156,19 @@
 @media (hover:hover) { .modal.danger .ok:hover { background:#ec7a70; } }
   @keyframes fadeIn { from { opacity:0; } }
   @keyframes popIn { from { opacity:0; transform:translateY(6px); } }
+.fieldgrid {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:12px 0}
+.fieldgrid label {display:grid;gap:6px;color:var(--text-2);font-size:13px}
+.fieldgrid input,.fieldgrid select,#archive {font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:9px;width:100%;min-width:0}
+.fieldgrid .wide{grid-column:1/-1}
+.tools12{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+#archive{flex:1;min-width:140px}
+#notice12,#quality,#sessionStatus{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+#notice12,.warn12{color:var(--warn)}
+#diag{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-2);font:12px/1.6 var(--mono)}
+.traces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.traces canvas{width:100%;height:148px;display:block}
+#conTools:has(button:not([hidden])){display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+@media(max-width:600px){.traces{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -174,7 +187,7 @@
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
       <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>Keep data by leaving “Erase device” unchecked</small></span></button>
-      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.1" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.2" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -183,9 +196,11 @@
 <main>
   <div class="stack">
     <div class="card">
-      <div class="label cur">Current pH<span class="chip" id="chip" data-tip="Indicator colour for this pH"></span></div>
+      <div class="label cur"><span id="readingLabel">Current pH</span><span class="chip" id="chip" data-tip="Indicator colour for this pH"></span></div>
       <div class="big none" id="ph">N/A</div>
       <div class="status" id="status" aria-live="polite">Waiting for data</div>
+      <div id="quality"></div>
+      <div id="conTools"><button id="disconnect" hidden>Disconnect USB</button><button id="retry" hidden>Reconnect</button></div>
       <div class="scale"><div class="marker" id="marker"></div></div>
       <div class="ticks"><span>0</span><span>7</span><span>14</span></div>
     </div>
@@ -193,6 +208,9 @@
       <div class="row"><span>Probe voltage</span><span id="volt">--</span></div>
       <div class="row"><span>Temperature</span><span id="temp">--</span></div>
       <div class="row"><span>Probe compensation</span><span id="atc">--</span></div>
+      <div class="row"><span data-tip="Six fresh readings spanning at least 8 seconds within 0.020 V of each other.">Stability</span><span id="stable">—</span></div>
+      <div class="row"><span>Firmware</span><span id="version">—</span></div>
+      <div id="notice12" role="alert"></div>
       <p id="storageNote" role="status" hidden></p>
       <div class="row"><span>Min / Max</span><span id="minmax">--</span></div>
       <div class="row"><span>Readings</span><span id="count">0</span></div>
@@ -208,6 +226,7 @@
       <div class="row"><span>pH 9.18 point</span><span id="c918">--</span></div>
       <button id="cap918">Capture pH 9.18</button>
       <div class="row"><span>Slope (acid / basic)</span><span id="slope">--</span></div>
+      <p id="calInfo"></p>
       <button id="calReset">Reset calibration</button>
     </details>
   </div>
@@ -218,13 +237,35 @@
       <div class="zoomhint"><span class="zh-text">Scroll to zoom, drag to pan</span><span class="zbtns"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomReset" hidden>Reset zoom</button></span></div>
       <canvas id="chart" role="img" aria-label="pH chart, no readings yet"></canvas>
     </div>
+    <div class="traces">
+      <div class="card"><div class="label">Probe voltage · V</div><canvas id="vGraph" aria-label="Voltage over time"></canvas></div>
+      <div class="card"><div class="label">Temperature · °C</div><canvas id="tGraph" aria-label="Temperature over time"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="label">Sampling sessions</div>
+      <div id="sessionStatus" role="status"></div>
+      <form id="sampling">
+        <div class="fieldgrid">
+          <label>Sampling site<input required id="site" maxlength="70" placeholder="River or station"></label>
+          <label>Latitude<input id="lat" type="number" step="any" min="-90" max="90"></label>
+          <label>Longitude<input id="lon" type="number" step="any" min="-180" max="180"></label>
+          <label>Record every<select id="interval"><option value="2">2 seconds</option><option value="10">10 seconds</option><option value="60">1 minute</option></select></label>
+          <label class="wide">Field notes and conditions<input id="notes" maxlength="300" placeholder="Weather, water appearance, sampling depth"></label>
+        </div>
+        <button class="primary" id="startSession">Start session</button>
+      </form>
+      <button id="endSession" hidden>Finish session</button>
+      <div class="tools12"><select id="archive" aria-label="Saved sessions"></select><button id="exportSession">Export session</button><button id="deleteSession">Delete session</button></div>
+      <small>Sessions are dated automatically and saved in this browser. Keep this tab open while recording. The board’s own log records once per minute.</small>
+    </div>
     <div id="undated" class="card" hidden>
       <div class="label">Readings without a clock</div>
       <p id="undatedInfo"></p>
       <a id="undatedDownload" download="undated-readings.csv">Save undated readings as CSV</a>
     </div>
     <details class="card">
-      <summary><span class="label">Serial log</span></summary>
+      <summary><span class="label">Serial log and diagnostics</span></summary>
+      <div id="diag"></div><div class="tools12"><button id="copyLog">Copy diagnostics</button></div>
       <div id="log"></div>
     </details>
   </div>
@@ -300,7 +341,7 @@ document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = svgIcon(el
 // a damaged save (e.g. cut off by a full disk) must not stop the app loading
 function loadJSON(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
 const loadData = () => { const v = loadJSON('ph_data', []); return Array.isArray(v) ? v.filter(r => r && isFinite(r.t) && isFinite(r.ph)) : []; };
-const data = loadData();   // {t, ph, v, temp}
+let data = loadData();   // {t, ph, v, temp}
 const CAL_DEFAULT = { v686: 2.50, v400: 3.05, v918: null };   // typical PH-4502C values; 9.18 unset
 const calOk = c => c && isFinite(c.v686) && isFinite(c.v400) && Math.abs(c.v686 - c.v400) >= 0.05;
 let cal = loadJSON('ph_cal', null);
@@ -312,8 +353,132 @@ let DEVICE = false, live = null;   // DEVICE = reading the ESP32 over WiFi
 let BASE = '', wifiTimers = [];    // BASE = ESP32 address ('' when the ESP32 itself serves this page)
 const $ = id => document.getElementById(id);
 
-// ---------- Themed dialog ----------
-// showDialog({ title, text: [paragraphs], ok, cancel, danger, icon, input }) -> Promise<true/false, or the typed text>
+// Live measurements are separate from historical samples and the demo.
+let freshAt=0, waitingAt=0, lastSampleId=null, recent=[], active=null, nextRecord=0;
+let selectedPort=null, usbRun=0, pendingOpen=false, requestedUSB=false, retryTimer, attempts=0;
+let demoBackup=null, wifiEpoch=0, trouble='', deviceInfo='';
+const rangeOK = p => Number.isFinite(p) && p>=0 && p<=14;
+const fresh = () => freshAt>0 && Date.now()-freshAt<9000;
+const validFrame = n => n && Number.isFinite(n.ph) && Number.isFinite(n.v) && n.v>=0 && n.v<=10 &&
+  (n.temp==null || Number.isFinite(n.temp)) && Number.isFinite(n.v400) && Number.isFinite(n.v686) && calOk(n);
+const timeLabel=t=>t?new Date(t).toLocaleString():'Unknown';
+function stable(){
+  return recent.length===6 && recent[5].time-recent[0].time>=8000 &&
+    Math.max(...recent.map(r=>r.v))-Math.min(...recent.map(r=>r.v))<=0.02;
+}
+function assessment(n){
+  if(!n)return 'Unknown';
+  const v=[n.v686,n.v400,n.v918].filter(x=>x!=null);
+  const a=(n.v400-n.v686)/2.85, b=(n.v686-n.v918)/2.32;
+  if(v.some(x=>!Number.isFinite(x)||x<0.5||x>4.5)||Math.abs(a)<0.03||Math.abs(a)>0.45||
+     (v.length===3 && (a*b<=0 || Math.abs(b/a)<0.5 || Math.abs(b/a)>2)))return 'Check voltages';
+  if(n.calMask==null)return 'Unverified';
+  return n.calMask===7 && v.length===3?'3 points · plausible':'Incomplete';
+}
+function meta(){
+  const n=boardState;
+  return {connection:DEVICE?'Wi-Fi':'USB',firmware:n?.firmware||'Unknown',quality:assessment(n),
+    calibrationDate:n?.calAt?new Date(n.calAt).toISOString():'Unknown',
+    buffers:n?[n.v686,n.v400,n.v918]:[],referenceC:n?.calTemp??null,compensation:n?.atc?'On':'Off'};
+}
+function diagnostic(msg){
+  log(new Date().toLocaleTimeString()+' '+msg);
+}
+function historyOnly(){
+  live=null; lastV=null; recent=[]; freshAt=0; lastSampleId=null;
+  boardState=null; waitingAt=0; lastT=null;
+}
+function receive(n){
+  if(!validFrame(n)){diagnostic('Ignored invalid sensor packet');return;}
+  if(n.sample!=null && n.sample===lastSampleId){
+    acceptBoard(n);
+    if(fresh()&&live)live={...live,ph:n.ph,v:n.v,temp:n.temp};
+    render();return;
+  }
+  lastSampleId=n.sample;
+  const now=Date.now();
+  if(!fresh()) recent=[];
+  freshAt=now; attempts=0; waitingAt=0;
+  recent.push({time:now,v:n.v}); if(recent.length>6) recent.shift();
+  acceptBoard(n);
+  live={t:now,ph:n.ph,v:n.v,temp:n.temp??null};
+  setConn('ok',DEVICE?'Connected (WiFi)':'Connected (USB)');
+  if(active && now>=nextRecord-250){
+    const sample={...live,stable:stable(),atc:!!n.atc};
+    active.rows.push(sample);
+    nextRecord=now+active.interval*1000;
+    if(active.rows.length>=20000){finishSession();notice('Session saved','20,000 samples reached. Start a new session to continue.');}
+    else if(!storeSession()) diagnostic('Session is in memory only. Export it before closing.');
+    sessionLabel();
+  }
+  if(DEVICE) render(); else addReading({...live});
+}
+function storageWrite(k,v){
+  try{
+    localStorage.setItem(k,JSON.stringify(v));
+    let bytes=0;
+    for(let i=0;i<localStorage.length;i++)bytes+=2*(localStorage.getItem(localStorage.key(i))||'').length;
+    trouble=bytes>4*1024*1024?'Browser storage is filling up. Export your sessions.':'';
+    $('notice12').textContent=trouble;return true;
+  }catch{
+    trouble='Browser storage failed. Export now before closing the tab.';
+    $('notice12').textContent=trouble; return false;
+  }
+}
+function storeSession(){return storageWrite('river:'+active.id,active)}
+function sessionLabel(){
+  $('sessionStatus').textContent=active?active.site+' · '+timeLabel(active.start)+' · '+active.rows.length+' samples · '+active.interval+' s'+(fresh()?'':' · paused'):
+    'Start a separate record for each site. Enter coordinates in decimal degrees.';
+  $('sampling').hidden=!!active;$('endSession').hidden=!active;
+  $('btnDemo').disabled=!!active;
+}
+let rescued=null;
+function refreshArchive(){
+  const sel=$('archive'); sel.replaceChildren();
+  try{
+    const keys=Object.keys(localStorage).filter(k=>k.startsWith('river:')).sort().reverse();
+    for(const key of keys){
+      const a=loadJSON(key,null);
+      if(a && a.id!==active?.id && a.id!==rescued?.id)sel.add(new Option(a.site+' · '+timeLabel(a.start)+' · '+a.rows.length,key));
+    }
+  }catch{$('notice12').textContent='Session storage unavailable.'}
+  if(rescued)sel.add(new Option(rescued.site+' · unsaved','memory'),0);
+  if(!sel.length)sel.add(new Option('No saved sessions',''));
+  $('exportSession').disabled=$('deleteSession').disabled=!sel.value;
+  sessionLabel();
+}
+$('sampling').onsubmit=e=>{
+  e.preventDefault();
+  if(!fresh()||demoTimer||!boardState)return notice('Live monitor required','Connect a real monitor and wait for a fresh reading.');
+  if(rescued)return notice('Storage full','Export your unsaved session and remove it first.');
+  if(!$('site').value.trim()||!!$('lat').value!==!!$('lon').value)return notice('Check site details','Enter a site and either both coordinates or neither.');
+  active={id:String(Date.now()),start:Date.now(),site:$('site').value.trim(),latitude:$('lat').value,longitude:$('lon').value,
+    notes:$('notes').value.trim(),interval:+$('interval').value,...meta(),rows:[]};
+  nextRecord=0;storeSession();refreshArchive();
+};
+function finishSession(){
+  if(!active)return;
+  active.end=Date.now();
+  if(!storeSession())rescued=active;
+  active=null;refreshArchive();
+}
+$('endSession').onclick=finishSession;
+$('deleteSession').onclick=async()=>{
+  const key=$('archive').value;
+  if(!key||!await showDialog({title:'Delete selected session?',text:[$('archive').selectedOptions[0].text],cancel:'Cancel',ok:'Delete',danger:true}))return;
+  if(key==='memory'){localStorage.removeItem('river:'+rescued.id);rescued=null;}else localStorage.removeItem(key);
+  refreshArchive();
+};
+$('exportSession').onclick=()=>{
+  const k=$('archive').value;
+  const item=k==='memory'?rescued:loadJSON(k,null);
+  if(item)openReport(item);
+};
+$('copyLog').onclick=async()=>{
+  const text=$('diag').textContent+'\n'+$('log').textContent;
+  try{await navigator.clipboard.writeText(text);$('copyLog').textContent='Copied';}
+  catch{const r=document.createRange();r.selectNodeContents($('log'));getSelection().removeAllRanges();getSelection().addRange(r);$('copyLog').textContent='Log selected · copy manually';}
+};
 function showDialog({ title, text = [], ok = 'OK', cancel = null, danger = false, icon = 'info', input = null }) {
   return new Promise(resolve => {
     const bg = document.createElement('div');
@@ -362,17 +527,18 @@ async function initDevice() {
   startWifi('');
 }
 async function startWifi(base) {
-  BASE = base; DEVICE = true;
+  historyOnly(); ++wifiEpoch; BASE = base; DEVICE = true; waitingAt=Date.now(); deviceInfo=location.host;
   stopDemo();
   $('btnPick').style.display = $('btnDemo').style.display = 'none';
   $('btnWifi').innerHTML = 'Disconnect'; $('btnWifi').hidden = false;
   data.length = 0;
   // The ESP32's hotspot has no internet clock, so give it this device's time (older firmware just ignores it)
   try { await fetch(BASE + '/api/time?t=' + Date.now(), { method: 'POST' }); } catch {}
-  await pollHistory(); await pollNow();
+  const epoch=wifiEpoch; await pollNow(); await pollHistory(); if(epoch!==wifiEpoch)return;
   wifiTimers = [setInterval(pollNow, 2000), setInterval(pollHistory, 30000)];
 }
 function stopWifi() {
+  finishSession();historyOnly();++wifiEpoch;deviceInfo='';
   wifiTimers.forEach(clearInterval); wifiTimers = [];
   DEVICE = false; BASE = ''; live = null; lastV = boardState = null; showUndated([]);
   data.length = 0; loadData().forEach(r => data.push(r));   // back to this browser's readings
@@ -384,7 +550,7 @@ function stopWifi() {
 }
 $('btnWifi').onclick = async () => {
   if (DEVICE) return stopWifi();
-  if (port) return notice('USB is connected', 'Reload the page to disconnect USB first, then connect over WiFi.');
+  if (requestedUSB || port) return notice('USB is active','Disconnect USB first.');
   let addr = await showDialog({
     title: 'Connect over WiFi', icon: 'wifi', ok: 'Connect', cancel: 'Cancel',
     text: ['In the field: join the ESP32\'s own WiFi "pH-Monitor" (password phmonitor), then use 192.168.4.1. Easiest is to open http://192.168.4.1 straight in the browser.',
@@ -396,16 +562,16 @@ $('btnWifi').onclick = async () => {
   localStorage.setItem('ph_wifi', addr);
   location.href = 'http://' + addr + '/';   // the ESP32 serves this dashboard itself; an https page can't fetch an http address
 };
-async function pollNow() {
-  try {
-    const n = await api('/api/now');
-    if (!DEVICE) return;
-    if (n.t == null || n.t < 1.6e12) fetch(BASE + '/api/time?t=' + Date.now(), { method: 'POST' }).catch(() => {});   // ESP32 restarted: clock back at 1970
-    live = { t: n.t ?? Date.now(), ph: n.ph, v: n.v, temp: n.temp };
-    acceptBoard(n);
-    setConn('ok', 'Live from ESP32 (WiFi)');
-    render();
-  } catch { setConn('bad', 'Lost connection to ESP32'); }
+let wifiRequest=0, wifiAccepted=0;
+async function pollNow(){
+  const epoch=wifiEpoch, id=++wifiRequest;
+  try{
+    const n=await api('/api/now');
+    if(!DEVICE||epoch!==wifiEpoch||id<=wifiAccepted)return;
+    wifiAccepted=id;
+    if(!n.t||n.t<1.6e12)fetch(BASE+'/api/time?t='+Date.now(),{method:'POST'}).catch(()=>{});
+    receive(n);
+  }catch(e){if(DEVICE&&epoch===wifiEpoch)diagnostic('WiFi poll failed '+e.message);}
 }
 function acceptBoard(n) {
   boardState = n;
@@ -426,7 +592,8 @@ function showUndated(rows) {
 }
 async function pollHistory() {
   try {
-    const h = await api('/api/history');
+    const epoch=wifiEpoch; const h = await api('/api/history');
+    if(epoch!==wifiEpoch)return;
     if (!DEVICE) return;
     const dated = r => Number.isFinite(r[0]) && r[0] >= 1.6e12;
     showUndated(h.filter(r => !dated(r)));
@@ -456,19 +623,20 @@ function phToVolt(ph) { return cal.v686 + (ph - 6.86) / (ph > 6.86 ? slopeHi() :
 function handleLine(line) {
   line = line.trim(); if (!line) return;
   log(line);
+  if(line==='CAL_OK'){diagnostic('Calibration saved by monitor');return;}
   if (line === 'CAL_ERROR') { notice('Calibration was not saved', 'Check the buffer order, probe connection and storage.'); return; }
   if (line.startsWith('MON=')) {
     let n;
     try { n = JSON.parse(line.slice(4)); } catch { return; }
-    if (!port || !Number.isFinite(n.ph) || !Number.isFinite(n.v) || !calOk(n)) return;
+    if (!port || !validFrame(n)) return diagnostic('Invalid MON frame');
     if (!usbClockSent || n.t == null) {
       usbClockSent = true;
       sendUsb('TIME=' + Date.now()).catch(() => { usbClockSent = false; });
     }
-    acceptBoard(n);
-    addReading({t: Date.now(), ph:n.ph, v:n.v, temp:n.temp});
+    receive(n);
     return;
   }
+  if (!demoTimer) return;
   const kv = {};
   line.split(/[,; ]+/).forEach(p => { const m = p.match(/^(\w+)[=:](-?[\d.]+)$/); if (m) kv[m[1].toUpperCase()] = parseFloat(m[2]); });
   if (Object.keys(kv).length === 0 && /^-?[\d.]+$/.test(line)) kv.V = parseFloat(line);
@@ -485,7 +653,7 @@ function addReading(r) {
   render();
 }
 let lastSave = 0;
-function saveData() { if (!DEVICE && !demoTimer) { localStorage.setItem('ph_data', JSON.stringify(data)); lastSave = Date.now(); } }
+function saveData() { if (!DEVICE && !demoTimer) { storageWrite('ph_data',data); lastSave = Date.now(); } }
 addEventListener('pagehide', saveData);
 addEventListener('visibilitychange', () => { if (document.hidden) saveData(); });
 
@@ -525,68 +693,90 @@ addEventListener('click', e => { if (!e.target.closest('.cwrap')) connMenu(false
 addEventListener('keydown', e => { if (e.key === 'Escape') connMenu(false); });
 
 // ---------- Web Serial ----------
-$('btnConnect').onclick = async () => {
-  if (!('serial' in navigator)) { notice('Browser not supported', 'Connecting over USB needs Chrome or Edge on a computer.', 'You can still pick WiFi under Connect, or try the Demo.'); return; }
-  if (port) return;                                         // already connected
-  // A board allowed before connects straight away, without Chrome's port window
-  const known = (await navigator.serial.getPorts())[0];
-  if (known) { stopDemo(); port = known; } else {
-  const go = await showDialog({
-    title: 'Connect over USB', icon: 'usb', ok: 'Choose board', cancel: 'Cancel',
-    text: ['Plug the ESP32 into this computer with a USB data cable, then press Choose board.',
-           'Chrome will open its own window listing USB boards. Pick the one that says CP210x, CH340 or USB Serial, then press Connect.',
-           'If the list is empty, check the cable (some only charge) and the USB driver.']
-  });
-  if (!go) return;
-  try {
-    stopDemo();
-    // Only list USB-serial chips used on ESP32 boards, so built-in ports like COM1 don't show up
-    port = await navigator.serial.requestPort({ filters: [
-      { usbVendorId: 0x10C4 },   // Silicon Labs CP210x
-      { usbVendorId: 0x1A86 },   // WCH CH340 / CH9102
-      { usbVendorId: 0x0403 },   // FTDI
-      { usbVendorId: 0x303A },   // Espressif (boards with built-in USB)
-    ] });
-  } catch {
-    port = null; setConn('', 'Not connected');   // closed Chrome's window without picking a board
-    return;
-  }
-  }
-  try {
-    try { await port.open({ baudRate: 115200 }); }
-    catch (e) {
-      port = null; setConn('', 'Not connected');
-      return showDialog({ title: "Couldn't open the board", icon: 'error', danger: true,
-        text: ['Another program is probably using it. Close the Arduino IDE Serial Monitor (or the whole Arduino IDE), then try again.',
-               'Unplugging and replugging the USB cable can also help.'] });
+let usbTask=null;
+function usbControls(){
+  $('disconnect').hidden=!requestedUSB;
+  $('retry').hidden=!(selectedPort||DEVICE);
+  $('pickFlash').disabled=!!(requestedUSB||port||active);
+  $('btnDemo').hidden=requestedUSB;
+}
+function backoff(){
+  clearTimeout(retryTimer);
+  if(!requestedUSB||!selectedPort)return;
+  const delay=Math.min(20,2**Math.min(++attempts,5));
+  setConn('warn','No data · USB retry in '+delay+'s');
+  retryTimer=setTimeout(()=>openUSB(),delay*1000);
+}
+async function stopUSB(manual=true){
+  clearTimeout(retryTimer);
+  requestedUSB=false;++usbRun;
+  if(manual)finishSession();
+  historyOnly();
+  try{await reader?.cancel();}catch{}
+  await usbTask;
+  clearTimeout(retryTimer);
+  usbControls(); setConn('','Not connected');render();
+}
+async function openUSB(){
+  if(usbTask||!selectedPort||DEVICE)return;
+  requestedUSB=true;
+  const run=++usbRun, target=selectedPort;
+  waitingAt=Date.now(); usbClockSent=false; usbControls();
+  const info=target.getInfo?.()||{};
+  const hex=v=>v==null?'—':v.toString(16).toUpperCase().padStart(4,'0');
+  deviceInfo='USB '+hex(info.usbVendorId)+':'+hex(info.usbProductId)+' · 115200 baud';
+  diagnostic('Opening '+deviceInfo);setConn('warn','Waiting for USB data');
+  usbTask=(async()=>{
+    let opened=false,stream;
+    try {
+      await target.open({baudRate:115200}); opened=true;
+      if(run!==usbRun)return;
+      port=target;
+      stream=reader=target.readable.getReader();
+      const decoder=new TextDecoder();
+      let buf='';
+      while(run===usbRun){
+        const {value,done}=await stream.read();
+        if(done||run!==usbRun)break;
+        buf+=decoder.decode(value,{stream:true});
+        const lines=buf.split(/\r?\n/);buf=lines.pop().slice(-4096);
+        for(const line of lines)handleLine(line);
+      }
+    }catch(e){diagnostic('USB '+e.message);}
+    finally{
+      stream?.releaseLock();reader=null;port=null;
+      if(opened)try{await target.close()}catch(e){diagnostic(e.message)}
+      usbTask=null;
+      if(run===usbRun){historyOnly();backoff();render();}
+      usbControls();
     }
-    boardState = lastV = null;
-    usbClockSent = false;
-    $('btnDemo').hidden = true;
-    setConn('ok', 'Connected (USB)');
-    const decoder = new TextDecoderStream();
-    port.readable.pipeTo(decoder.writable);
-    reader = decoder.readable.getReader();
-    let buf = '';
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += value;
-      const lines = buf.split('\n'); buf = lines.pop();
-      lines.forEach(handleLine);
-    }
-  } catch (e) {
-    log('Error: ' + e.message);
-    setConn('bad', 'Disconnected');
-  }
-  boardState = lastV = null;
-  $('btnDemo').hidden = false;
-  port = null; reader = null; render();
+  })();
+}
+$('btnConnect').onclick=async()=>{
+  if(!navigator.serial)return notice('Web Serial unavailable','Open the HTTPS dashboard in Chrome or Edge.');
+  if(DEVICE||pendingOpen)return;
+  pendingOpen=true;
+  try{
+    // Keep the chooser directly inside the user gesture. Never pick getPorts()[0].
+    const chosen=await navigator.serial.requestPort();
+    stopDemo(); await stopUSB();selectedPort=chosen;attempts=0;openUSB();
+  }catch(e){if(e.name!=='NotFoundError')diagnostic(e.message)}
+  finally{pendingOpen=false;}
 };
-// Plugging an already-allowed board back in reconnects by itself
-if ('serial' in navigator) navigator.serial.addEventListener('connect', () => { if (!port && !DEVICE) $('btnConnect').onclick(); });
-
-// ---------- Demo mode (fake slowly acidifying water) ----------
+$('disconnect').onclick=()=>stopUSB();
+$('retry').onclick=async()=>{
+  if(DEVICE){await pollNow();await pollHistory();return;}
+  stopDemo();await stopUSB(false);attempts=0;openUSB();
+};
+setInterval(()=>{
+  const age=Date.now()-(freshAt||waitingAt||Date.now());
+  if((requestedUSB||DEVICE)&&age>=9000&&(freshAt||waitingAt)){
+    diagnostic('No fresh readings for 9 seconds');
+    setConn('warn','No live data · retrying');
+    freshAt=0;waitingAt=Date.now();recent=[];sessionLabel();render();
+    if(port&&reader)reader.cancel().catch(()=>{});
+  }
+},500);
 // Fake data: drifts around a slow wave, with sudden acid dips and recovery jumps
 let demoPh = 7.2, demoStep = 0;
 function nextDemoPh() {
@@ -597,28 +787,39 @@ function nextDemoPh() {
   if (Math.random() < 0.06) demoPh += (Math.random() < 0.6 ? -1 : 1) * (0.5 + Math.random());  // spike
   return Math.max(4, Math.min(9.5, demoPh));
 }
-function stopDemo() { if (demoTimer) { data.length = 0; loadData().forEach(r => data.push(r)); render(); }   // fake readings are never kept
-  clearInterval(demoTimer); demoTimer = null; $('btnDemo').textContent = 'Demo'; if (!port) setConn('', 'Not connected'); }
-$('btnDemo').onclick = () => {
-  if (port || DEVICE) return;
-  if (demoTimer) return stopDemo();
-  $('btnDemo').textContent = 'Stop demo';
+function stopDemo(){
+  if(!demoTimer)return;
+  clearInterval(demoTimer);demoTimer=null;
+  data=demoBackup.data; cal=demoBackup.cal; demoBackup=null;
+  historyOnly();$('btnDemo').textContent='Demo';setConn('','Not connected');render();
+}
+$('btnDemo').onclick=()=>{
+  if(demoTimer)return stopDemo();
+  if(requestedUSB||DEVICE||active)return;
+  saveData(); demoBackup={data,cal}; data=[];cal={...CAL_DEFAULT}; historyOnly();
+  $('btnDemo').textContent='Stop demo';
   setConn('warn', 'Demo data');
   demoTimer = setInterval(() => {
     demoPh = nextDemoPh();
     const v = phToVolt(demoPh);
     handleLine(`V=${v.toFixed(3)},T=${(23 + Math.random()).toFixed(1)}`);
   }, 700);
+  render();
 };
 
 // ---------- Calibration ----------
 async function capture(which) {
+  if(active)return notice('Finish the session first','Keep one calibration per session.');
+  if(!demoTimer&&!fresh())return notice('No fresh reading','Connect the board first.');
   if (lastV == null) { notice('No reading yet', 'Connect the ESP32 (or start the Demo) so there is a probe voltage to capture.'); return; }
   const others = ['v686', 'v400', 'v918'].filter(k => k !== which && cal[k] != null).map(k => cal[k]);
   if (others.some(o => Math.abs(lastV - o) < 0.05)) { notice('Reading looks the same', 'This voltage is almost identical to the other calibration point.', 'Check that the probe is in the right buffer, was rinsed with distilled water, and has settled for about a minute, then try again.'); return; }
   const next = { ...cal, [which]: lastV };   // 9.18 must stay on the other side of 6.86 from pH 4, whichever point is recaptured
   if (next.v918 != null && (next.v918 - next.v686) * (next.v400 - next.v686) > 0) {
     notice("Calibration points don't line up", 'The pH 9.18 point would end up on the same side of 6.86 as the pH 4.01 point.', 'Check the probe is in the right buffer. If in doubt, reset calibration and capture 6.86, then 4.01, then 9.18.'); return;
+  }
+  if(!demoTimer && (!stable() || assessment(next)==='Check voltages')){
+    if(!await showDialog({title:'Check this calibration',text:[lastV.toFixed(3)+' V · '+(stable()?'Unusual voltage or slope':'Signal still settling'),'Verify the buffer and wiring. The monitor captures the latest sample when you confirm.'],ok:'Capture anyway',cancel:'Wait',danger:true}))return;
   }
   return saveCal(which);
 }
@@ -629,6 +830,7 @@ async function sendUsb(command) {
 }
 // A connection never writes calibration. Only a capture or confirmed reset can do so.
 async function saveCal(which) {
+  if(active||(!demoTimer&&!fresh()))return notice('Calibration unavailable','Finish any active session and wait for live data.');
   if (DEVICE || port) {
     if (!boardState || !('atc' in boardState)) {
       return notice('Waiting for the monitor', 'Wait for a reading from the updated firmware before calibrating.');
@@ -645,7 +847,7 @@ async function saveCal(which) {
     return;
   }
   if (which === 'reset') {
-    cal = {...CAL_DEFAULT}; localStorage.removeItem('ph_cal');
+    cal = {...CAL_DEFAULT};
   } else if (demoTimer) cal[which] = lastV;
   render();
 }
@@ -660,6 +862,7 @@ $('calReset').onclick = async () => {
 
 // ---------- Buttons ----------
 $('btnClear').onclick = async () => {
+  if(demoTimer){data=[];render();return;}
   if (!await showDialog({ title: 'Delete all readings?', icon: 'trash', danger: true, ok: 'Delete', cancel: 'Cancel',
     text: ['This removes all ' + (data.length + untimedCount) + ' readings' + (DEVICE ? ' stored on the ESP32.' : ' saved in this browser.'), "Open a Report first if you want to keep them. This can't be undone."] })) return;
   if (DEVICE) { try { await api('/api/clear', {method:'POST'}); return pollHistory(); } catch { return notice('Could not clear history', 'Check the monitor storage and connection.'); } }
@@ -673,8 +876,23 @@ function alertLevels() { return { th: ALERT_LO, hi: ALERT_HI }; }
 async function needData() { if (!data.length) { await notice('No readings yet', 'Connect the ESP32 or start the Demo first, then make a report.'); return false; } return true; }
 
 // Report: a styled page with summary, chart and table - print it or save as PDF
-$('btnReport').onclick = async () => {
-  if (!await needData()) return;
+$('btnReport').onclick = () => openReport(null);
+function dataSource(){return data;}
+async function openReport(session) {
+  const rows=session?session.rows:dataSource();
+  if(!rows.length)return notice('No samples','Wait for a reading first.');
+  const data=rows.filter(r=>rangeOK(r.ph)), excluded=rows.length-data.length;
+  if(!data.length)return notice('No valid pH readings','All samples are outside 0–14. Check the probe and calibration.');
+  const {rows:ignored,...details}=session||{site:demoTimer?'SIMULATED DEMO':DEVICE?'Board history':'Browser history',...meta(),quality:'Mixed history · verify calibration for each run'};
+  const title=demoTimer&&!session?'Demo · simulated readings':'Freshwater pH Report';
+  const summary=[
+    [details.site,details.latitude?details.latitude+', '+details.longitude:'',details.connection,details.interval?details.interval+' s interval':'', 'Firmware '+details.firmware].filter(Boolean).join(' · '),
+    'Calibration · '+details.quality+' · '+details.calibrationDate,
+    'Buffers (V) · '+(details.buffers.join(' / ')||'Unknown')+' · Reference '+(details.referenceC??'—')+' °C · Compensation '+details.compensation,
+    excluded+' outside 0–14 excluded · '+(session?data.filter(r=>r.stable).length+' stable samples · ':'')+'pH alone cannot confirm water safety.',
+    details.notes||''
+  ].filter(Boolean);
+  const escaped=x=>x.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const { th, hi } = alertLevels();
   hoverX = null; const cv = $('chart'); cv.style.width = '1200px'; cv.style.height = '420px';   // fixed size so the report looks the same from a phone
   drawChart(th, hi, data); const chartImg = cv.toDataURL('image/png'); cv.style.width = cv.style.height = ''; redraw();   // the report always shows every reading
@@ -685,7 +903,7 @@ $('btnReport').onclick = async () => {
   const pct = k => (k / n * 100).toFixed(0) + '%';
   const safe = count(r => r.ph >= th && r.ph <= hi);
   const first = data[0].t, last = data[n - 1].t;
-  const rowsJson = JSON.stringify(data.map(r => [r.t, r.ph, r.v, r.temp]));
+  const rowsJson = JSON.stringify(data.map(r => [r.t, r.ph, r.v, r.temp,r.stable??null,r.atc??null])).replaceAll('<','\\u003c');
 
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>pH report ${fmtDate(first)}</title><style>
     :root { --bg:#111315; --card:#17191c; --text:#e8eaed; --text-2:#a7adb4; --muted:#838a92; --border:rgba(232,236,240,.08); --row:rgba(232,236,240,.06); --stripe:transparent;
@@ -782,8 +1000,9 @@ $('btnReport').onclick = async () => {
       <div><button class="print" id="dl" data-tip="Download" aria-label="Download" aria-haspopup="menu"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
         <div id="dlMenu" role="menu"><span><button role="menuitem" data-f="pdf" tabindex="-1">PDF</button><button role="menuitem" data-f="csv" tabindex="-1">CSV</button><button role="menuitem" data-f="json" tabindex="-1">JSON</button></span></div></div>
     </div>
-    <h1><span class="drop">${svgIcon('drop', 22)}</span>Freshwater pH Report</h1>
+    <h1><span class="drop">${svgIcon('drop', 22)}</span>${title}</h1>
     <p class="sub">${new Date(first).toLocaleString()} – ${new Date(last).toLocaleString()} · ${n} readings</p>
+    <div id="context" style="margin-bottom:18px;overflow-wrap:anywhere;line-height:1.6">${summary.map(x=>'<div>'+escaped(x)+'</div>').join('')}</div>
     <div class="stats">
       <div class="stat"><div class="k">Average pH</div><div class="v">${avg.toFixed(2)}</div></div>
       <div class="stat"><div class="k">Lowest / highest</div><div class="v">${Math.min(...phs).toFixed(2)} / ${Math.max(...phs).toFixed(2)}</div></div>
@@ -807,14 +1026,15 @@ $('btnReport').onclick = async () => {
     <script>
       { // ----- Table: sort + status filter (own block so names don't clash) -----
       const TH = ${th}, HI = ${hi};
+      const details = ${JSON.stringify({...details,excluded}).replaceAll('<','\\u003c')};
       const rows = ${rowsJson};          // [time, pH, volts, temp]
       const pad = n => String(n).padStart(2, '0');
       const fmtD = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
       const fmtT = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
       function status(ph) {
         if (ph < 6 || ph > 9) return ['Outside 6–9', 'warn'];
-        if (ph >= 6.5 && ph <= 8.5) return ['Drinking-water range', 'drink'];
-        return ['Freshwater safe', 'ok'];
+
+        return ['Within pH limits', 'ok'];
       }
       const $ = id => document.getElementById(id);
       let col = 0, asc = true, shown = rows;
@@ -823,7 +1043,7 @@ $('btnReport').onclick = async () => {
       const counts = {};
       rows.forEach(r => { const s = status(r[1])[0]; counts[s] = (counts[s] || 0) + 1; });
       let filterVal = 'all';
-      const DOT = { 'Drinking-water range': 'var(--accent)', 'Freshwater safe': 'var(--ok)', 'Outside 6–9': 'var(--warn)' };
+      const DOT = { 'Within pH limits': 'var(--ok)', 'Outside 6–9': 'var(--warn)' };
       const CHEV = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       const CHECK = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="m3 8.5 3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -871,7 +1091,7 @@ $('btnReport').onclick = async () => {
 
       dropdown('filter',
         [{ value: 'all', label: 'All readings', count: rows.length }].concat(
-          ['Drinking-water range', 'Freshwater safe', 'Outside 6–9'].filter(s => counts[s])
+          ['Within pH limits', 'Outside 6–9'].filter(s => counts[s])
             .map(s => ({ value: s, label: s, count: counts[s], dot: DOT[s] }))),
         'all', v => { filterVal = v; drawTable(); });
       dropdown('sortKey',
@@ -888,7 +1108,7 @@ $('btnReport').onclick = async () => {
           if (y == null) return -1;
           return (asc ? x - y : y - x) || (a[0] - b[0]);
         });
-        $('rows').innerHTML = list.length ? list.map(r => {
+        $('rows').innerHTML = list.length ? list.slice(0,300).map(r => {
           const s = status(r[1]);
           return '<tr><td>' + fmtD(r[0]) + '</td><td>' + fmtT(r[0]) + '</td><td class="num"><b>' + r[1].toFixed(2) + '</b></td>' +
                  '<td><span class="pill ' + s[1] + '">' + s[0] + '</span></td>' +
@@ -897,6 +1117,7 @@ $('btnReport').onclick = async () => {
         }).join('') : '<tr class="empty"><td colspan="6">No readings with this status</td></tr>';
         shown = list;
         $('count').textContent = f === 'all' ? 'Showing all ' + rows.length + ' readings' : 'Showing ' + list.length + ' of ' + rows.length + ' readings';
+        if(list.length>300)$('count').textContent='Preview 300 of '+list.length+' · downloads include all matching rows';
         $('dir').classList.toggle('desc', !asc);
         $('dir').dataset.tip = asc ? 'Ascending: oldest / lowest first. Click to flip.' : 'Descending: newest / highest first. Click to flip.';
         document.querySelectorAll('th[data-col]').forEach(th => th.classList.toggle('sorted', +th.dataset.col === col));
@@ -907,16 +1128,29 @@ $('btnReport').onclick = async () => {
       drawTable();
 
       // ----- Download PDF: draws A4 pages on canvases and wraps them in a small PDF (no library, works offline) -----
-      function pdfPages() {
+      async function pdfPages() {
         const W = 1240, H = 1754, M = 90, out = [];          // A4 at 150 dpi
         let g, y;
         const font = (w, px) => { g.font = w + ' ' + px + 'px system-ui, "Segoe UI", sans-serif'; };
         const box = (x, yy, w, h) => { g.beginPath(); g.roundRect(x, yy, w, h, 12); g.stroke(); };
+        const flush=async()=>{
+          const canvas=g.canvas;
+          g.fillStyle='#656d76';font('400',18);g.textAlign='right';g.fillText('Page '+(out.length+1),W-M,H-45);
+          const jpg=await new Promise(done=>canvas.toBlob(done,'image/jpeg',0.88));
+          out.push(new Uint8Array(await jpg.arrayBuffer()));canvas.width=1;
+        };
         const newPage = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; g = c.getContext('2d');
-          g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d0d7de'; g.lineWidth = 2; out.push(c); y = M; };
+          g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d0d7de'; g.lineWidth = 2; y = M; };
         newPage();
         g.fillStyle = '#1f2328'; font('700', 44); g.fillText(document.querySelector('h1').textContent.trim(), M, y + 40); y += 76;
         g.fillStyle = '#656d76'; font('400', 22); g.fillText(document.querySelector('.sub').textContent, M, y); y += 40;
+        font('400',20);
+        for(const line of $('context').children){
+          let seg='';
+          for(const c of line.textContent){if(g.measureText(seg+c).width>W-2*M){g.fillText(seg,M,y);seg='';y+=26;}seg+=c;}
+          g.fillText(seg,M,y);y+=28;
+        }
+        y+=12;
         const bw = (W - 2 * M - 60) / 4;
         document.querySelectorAll('.stat').forEach((st, i) => {
           const x = M + i * (bw + 20), v = st.querySelector('.v');
@@ -934,8 +1168,8 @@ $('btnReport').onclick = async () => {
         const head = () => { y += 34; g.fillStyle = '#0969da'; font('600', 18);
           ['DATE', 'TIME', 'PH', 'STATUS', 'VOLTAGE (V)', 'TEMP (°C)'].forEach(cell); y += 14; g.fillStyle = '#d0d7de'; g.fillRect(M, y, cw, 2); };
         head();
-        shown.forEach(r => {
-          if (y + 40 > H - M) { newPage(); head(); }
+        for (const r of shown) {
+          if (y + 40 > H - M) { await flush(); newPage(); head(); }
           y += 40; const s = status(r[1]);
           g.fillStyle = '#1f2328'; font('400', 20); y -= 13;
           cell(fmtD(r[0]), 0); cell(fmtT(r[0]), 1);
@@ -943,9 +1177,8 @@ $('btnReport').onclick = async () => {
           font('700', 20); cell(r[1].toFixed(2), 2);
           g.fillStyle = s[1] === 'ok' ? '#1a7f37' : '#9a6700'; font('600', 19); cell(s[0], 3);
           y += 13; g.fillStyle = '#eef1f4'; g.fillRect(M, y, cw, 1);
-        });
-        out.forEach((c, i) => { const p = c.getContext('2d'); p.fillStyle = '#656d76'; p.font = '400 18px system-ui, sans-serif';
-          p.textAlign = 'right'; p.fillText((i + 1) + ' / ' + out.length, W - M, H - 45); });
+        }
+        await flush();
         return out;
       }
       // Minimal PDF: one full-page JPEG per page
@@ -977,9 +1210,20 @@ $('btnReport').onclick = async () => {
       // CSV / JSON hold the readings exactly as filtered and sorted in the table
       const stamp = r => fmtD(r[0]) + ' ' + fmtT(r[0]);
       const FORMATS = {
-        pdf: async () => save(buildPdf(await Promise.all(pdfPages().map(c => new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.92)))), 595.28, 841.89, 1240, 1754), 'pdf'),
-        csv: () => save(new Blob(['\\uFEFFtime,ph,status,voltage_v,temp_c\\n' + shown.map(r => [stamp(r), r[1].toFixed(2), status(r[1])[0], r[2] ?? '', r[3] ?? ''].join(',')).join('\\n') + '\\n'], { type: 'text/csv' }), 'csv'),
-        json: () => save(new Blob([JSON.stringify({ readings: shown.map(r => ({ time: stamp(r), unix_ms: r[0], ph: r[1], status: status(r[1])[0], voltage_v: r[2], temp_c: r[3] })) }, null, 1)], { type: 'application/json' }), 'json'),
+        pdf: async () => save(buildPdf(await pdfPages(), 595.28, 841.89, 1240, 1754), 'pdf'),
+        csv: () => {
+          const cell=x=>{
+            let v=String(x??'');
+            if(typeof x==='string' && /^[\\s]*[=+@-]/.test(v))v="'"+v;
+            return '"'+v.replaceAll('"','""')+'"';
+          };
+          const fields=['site','latitude','longitude','notes','connection','interval','firmware','quality','calibrationDate','buffers','referenceC','compensation','excluded'];
+          const tail=fields.map(k=>cell(details[k])).join(',');
+          const lines=[['time','ph','status','voltage_v','temp_c','stable','atc',...fields].join(',')];
+          for(const r of shown)lines.push([new Date(r[0]).toISOString(),r[1],status(r[1])[0],r[2],r[3],r[4],r[5],tail].join(','));
+          save(new Blob(['\\uFEFF'+lines.join('\\r\\n')],{type:'text/csv'}),'csv');
+        },
+        json: () => save(new Blob([JSON.stringify({ session:details, readings: shown.map(r => ({ stable:r[4],atc:r[5],time: stamp(r), unix_ms: r[0], ph: r[1], status: status(r[1])[0], voltage_v: r[2], temp_c: r[3] })) }, null, 1)], { type: 'application/json' }), 'json'),
       };
       const dlMenu = $('dlMenu');
       const dlOpen = o => { $('dl').classList.toggle('open', o); dlMenu.classList.toggle('open', o); $('dl').setAttribute('aria-expanded', o);
@@ -1007,7 +1251,7 @@ $('btnReport').onclick = async () => {
   document.body.append(box);
 };
 // Alert levels are fixed to the PP No. 22/2021 river standard (pH 6–9)
-const ALERT_LO = 6, ALERT_HI = 9, DRINK_LO = 6.5, DRINK_HI = 8.5;   // PP 22/2021 river standard; Permenkes 2/2023 drinking water
+const ALERT_LO = 6, ALERT_HI = 9;   // PP 22/2021 river standard; Permenkes 2/2023 drinking water
 ['ph_thresh', 'ph_threshHi'].forEach(k => localStorage.removeItem(k));   // forget old custom levels
 
 function log(s) { const el = $('log'); el.textContent += s + '\n'; if (el.textContent.length > 5000) el.textContent = el.textContent.slice(-4000); el.scrollTop = el.scrollHeight; }
@@ -1025,7 +1269,18 @@ function render() {
     : boardState.temp == null ? 'Off · no probe' : 'Off · calibrate';
   $('storageNote').hidden = boardState?.storage !== false;
   $('storageNote').textContent = 'History storage unavailable. New readings may only be in memory. Save a report before powering off.';
-  const last = (DEVICE && live) ? live : data[data.length - 1];
+  const last=fresh()?live:data[data.length-1];
+  const quality=assessment(boardState);
+  $('readingLabel').textContent=demoTimer?'Demo pH':fresh()?'Current pH':last?'Historical pH':'Waiting for live pH';
+  $('quality').textContent=demoTimer?'Simulated samples':!fresh()?'No live measurement':quality;
+  $('quality').className=quality.startsWith('3 points')&&fresh()?'':'warn12';
+  $('version').textContent=boardState?.firmware|| (fresh()?'Legacy / unknown':'—');
+  $('calInfo').textContent=quality+' · Last capture '+timeLabel(boardState?.calAt);
+  $('stable').textContent=fresh()?(stable()?'Stable':'Settling'):'—';
+  $('diag').textContent=(deviceInfo||'No device selected')+' · '+(fresh()?'Live':'No fresh frame')+' · '+$('version').textContent;
+  usbControls();sessionLabel();
+  if(!fresh()&&!demoTimer){$('atc').textContent='—';}
+
   if (!last) { $('ph').textContent = 'N/A'; $('ph').classList.add('none'); $('ph').style.color = ''; $('marker').style.display = 'none'; $('status').textContent = 'Waiting for data'; $('chip').style.background = ''; $('volt').textContent = $('temp').textContent = $('minmax').textContent = '--'; $('updated').textContent = ''; redraw(); return; }
   $('ph').textContent = last.ph.toFixed(2); $('ph').classList.remove('none');
   $('marker').style.display = 'block';
@@ -1033,12 +1288,12 @@ function render() {
   lastT = last.t; showUpdated();
   $('volt').textContent = last.v != null ? last.v.toFixed(3) + ' V' : '--';
   $('temp').textContent = last.temp != null ? (+last.temp).toFixed(1) + ' °C' : '--';
-  const phs = data.map(d => d.ph);
+  const phs = data.map(d => d.ph).filter(rangeOK);
   $('minmax').textContent = phs.length ? Math.min(...phs).toFixed(2) + ' / ' + Math.max(...phs).toFixed(2) : '--';
   let color, text;
-  if (last.ph >= DRINK_LO && last.ph <= DRINK_HI) { color = 'var(--accent)'; text = 'Drinking-water range'; }
-  else if (last.ph < ALERT_LO || last.ph > ALERT_HI) { color = 'var(--warn)'; text = 'Outside 6–9'; }
-  else { color = 'var(--ok)'; text = 'Freshwater safe'; }
+  if (!rangeOK(last.ph)) {color='var(--bad)';text='Invalid pH · check calibration';}
+  else if (last.ph < ALERT_LO || last.ph > ALERT_HI) {color='var(--warn)';text='Outside 6–9';}
+  else {color='var(--ok)';text='Within pH limits';}
   if ($('status').textContent !== text) $('status').innerHTML = `<i style="background:${color}"></i>${text}`;   // only on change, so it is announced once
   $('chip').style.background = indicatorColor(last.ph);
   redraw();
@@ -1054,6 +1309,8 @@ function indicatorColor(p) {
 }
 
 function drawChart(th, hi, src = data) {
+  chartMap=null;
+  src=src.filter(d=>rangeOK(d.ph));
   const c = $('chart'), dpr = devicePixelRatio || 1;
   const W = c.clientWidth, H = c.clientHeight;
   c.width = W * dpr; c.height = H * dpr;
@@ -1076,17 +1333,13 @@ function drawChart(th, hi, src = data) {
   g.fillStyle = css('--muted');
   const every = Math.ceil(src.length / 1500);                     // thin out very long histories, keep the whole time span
   const pts = every > 1 ? src.filter((_, i) => i % every === 0 || i === src.length - 1) : src;
-  if (pts.length < 2) return;
+  if (!pts.length) return;
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-  const x = i => L + pw * i / (pts.length - 1);   // readings evenly spaced: time with no readings takes no room
+  const x = i => L + pw * (pts[i].t-t0)/Math.max(1,t1-t0);
   chartMap = { pts, x, y, L, R, T, ph, W, yMin, yMax };
   g.strokeStyle = css('--line'); g.lineWidth = 1.75; g.lineJoin = 'round'; g.beginPath();
-  pts.forEach((d, i) => { const yy = y(Math.max(yMin, Math.min(yMax, d.ph))); i ? g.lineTo(x(i), yy) : g.moveTo(x(i), yy); });
+  pts.forEach((d, i) => { const yy = y(Math.max(yMin, Math.min(yMax, d.ph))); i && d.t-pts[i-1].t<=Math.max(90000, every*6000) ? g.lineTo(x(i), yy) : g.moveTo(x(i), yy); });
   g.stroke();
-  // soft wash under the line and a dot on the latest reading
-  g.lineTo(x(pts.length - 1), T + ph); g.lineTo(x(0), T + ph); g.closePath();
-  const wash = g.createLinearGradient(0, T, 0, T + ph); wash.addColorStop(0, 'rgba(79,176,160,.10)'); wash.addColorStop(1, 'rgba(79,176,160,0)');
-  g.fillStyle = wash; g.fill();
   const lx = x(pts.length - 1), ly = y(Math.max(yMin, Math.min(yMax, pts[pts.length - 1].ph)));
   g.fillStyle = css('--card'); g.beginPath(); g.arc(lx, ly, 5, 0, 7); g.fill();
   g.fillStyle = css('--line'); g.beginPath(); g.arc(lx, ly, 3, 0, 7); g.fill();
@@ -1105,9 +1358,30 @@ function viewData() {
   const n = inTf.length, a = Math.floor(zoom[0] * (n - 1)), b = Math.ceil(zoom[1] * (n - 1));
   return inTf.slice(a, Math.max(b, a + 1) + 1);
 }
+function trace(id,key,rows,col){
+  const c=$(id),g=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;
+  c.width=w*d;c.height=h*d;g.scale(d,d);g.fillStyle='#a7adb4';g.font='12px system-ui';
+  const values=rows.map(r=>r[key]).filter(Number.isFinite);
+  if(!values.length){g.fillText('No readings',4,40);return;}
+  const min=Math.min(...values),max=Math.max(...values),span=Math.max(max-min,key==='v'?0.02:0.2);
+  const t=rows[0].t,last=rows.at(-1).t;
+  g.fillText(max.toFixed(key==='v'?3:1),0,14);g.fillText(min.toFixed(key==='v'?3:1),0,h-24);
+  g.fillText(new Date(t).toLocaleTimeString(),0,h-4);g.textAlign='right';g.fillText(new Date(last).toLocaleTimeString(),w,h-4);
+  g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1.7;g.beginPath();
+  let prev=null;
+  for(const r of rows){
+    if(!Number.isFinite(r[key])){prev=null;continue;}
+    const x=43+(w-48)*(r.t-t)/Math.max(1,last-t),y=10+(h-38)*(.5+((max+min)/2-r[key])/span);
+    if(prev==null||r.t-prev>(DEVICE?90000:9000))g.moveTo(x,y);else g.lineTo(x,y);
+    g.fillRect(x-1,y-1,2,2);prev=r.t;
+  }
+  g.stroke();
+}
 function redraw() {
   $('zoomReset').hidden = zoom[0] === 0 && zoom[1] === 1;
   const v = viewData(); drawChart(ALERT_LO, ALERT_HI, v);
+  const traceRows=DEVICE&&live&&zoom[1]===1?[...v,live]:v;
+  trace('vGraph','v',traceRows,'#4fb0a0');trace('tGraph','temp',traceRows,'#d7a24c');
   if (v.length) { const p = v.map(d => d.ph);
     $('chart').setAttribute('aria-label', `pH chart, ${v.length} readings from ${new Date(v[0].t).toLocaleTimeString()} to ${new Date(v[v.length - 1].t).toLocaleTimeString()}, lowest ${Math.min(...p).toFixed(2)}, highest ${Math.max(...p).toFixed(2)}, latest ${p[p.length - 1].toFixed(2)}`); }
   else $('chart').setAttribute('aria-label', 'pH chart, no readings yet');
@@ -1136,7 +1410,8 @@ $('chart').addEventListener('pointermove', e => {
 $('chart').addEventListener('dblclick', () => { zoom = [0, 1]; redraw(); });
 function drawCross(g, css) {
   const { pts, x, y, L, R, T, ph, W, yMin, yMax } = chartMap;
-  const i = Math.max(0, Math.min(pts.length - 1, Math.round((hoverX - L) / (W - L - R) * (pts.length - 1))));
+  let i=0;
+  for(let j=1;j<pts.length;j++)if(Math.abs(x(j)-hoverX)<Math.abs(x(i)-hoverX))i=j;
   const d = pts[i], cx = x(i), cy = y(Math.max(yMin, Math.min(yMax, d.ph)));
   g.strokeStyle = 'rgba(232,236,240,.25)'; g.lineWidth = 1; g.setLineDash([3, 3]);
   g.beginPath(); g.moveTo(Math.round(cx) + .5, T); g.lineTo(Math.round(cx) + .5, T + ph); g.stroke(); g.setLineDash([]);
@@ -1160,14 +1435,14 @@ function setConn(state, text) { $('conn').innerHTML = `<i style="background:${st
 function showUpdated() {
   if (!lastT) return;
   const s = Math.round((Date.now() - lastT) / 1000);
-  $('updated').textContent = s < 5 ? 'Updated just now' : s < 60 ? `Updated ${s}s ago` : s < 3600 ? `Updated ${Math.round(s / 60)} min ago` : 'Updated ' + new Date(lastT).toLocaleString();
+  $('updated').textContent = !fresh()&&!demoTimer?'Last saved '+new Date(lastT).toLocaleString():s < 5 ? 'Updated just now' : s < 60 ? `Updated ${s}s ago` : s < 3600 ? `Updated ${Math.round(s / 60)} min ago` : 'Updated ' + new Date(lastT).toLocaleString();
 }
 setInterval(showUpdated, 1000);
 
 
 addEventListener('resize', render);
 localStorage.removeItem('ph_theme');
-render();
+refreshArchive();render();
 // Slide <details> sections open and closed instead of snapping
 document.querySelectorAll('details').forEach(d => d.querySelector('summary').addEventListener('click', e => {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;   // plain open/close
