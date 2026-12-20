@@ -252,7 +252,7 @@ void addHistory() {
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.4\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.5\",\"sample\":") + sampleId +
          ",\"token\":\"" + captureToken() + "\"" +
          ",\"draftMid\":" + num(draftMid,5) + ",\"draftAcid\":" + num(draftAcid,5) +
          ",\"calMask\":" + captured + ",\"calAt\":" + timestamp(calSavedAt) +
@@ -472,7 +472,8 @@ void loop() {
 
   uint32_t ms = millis();
   if (ms - lastSample >= SAMPLE_MS) {
-    lastSample = ms;
+    // Advance on the original cadence. Skip missed ticks without backfilling.
+    lastSample += ((ms - lastSample) / SAMPLE_MS) * SAMPLE_MS;
     ++sampleId;
     curV = readVolts();
     observeVoltage();
@@ -480,6 +481,9 @@ void loop() {
     curPh = toPh(curV);
     Serial.println("MON=" + stateJson());
   }
-  if (ms - lastLog >= LOG_MS) { lastLog = ms; addHistory(); }
+  if (ms - lastLog >= LOG_MS) {
+    lastLog += ((ms - lastLog) / LOG_MS) * LOG_MS;
+    addHistory();
+  }
 
 }
