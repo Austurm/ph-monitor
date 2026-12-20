@@ -81,12 +81,16 @@ int main(){
  curT=15;assert(fabs(toPh(2.05)-9.255655)<.0001);
  curT=-127;assert(!atcActive());
  recordSample();assert(measurement.flags&UNCHECKED);
+ assert(!take("verify",2.5,25));
+ assert(!take("acidCheck",2.5,25));
+ assert(!take("acidCheck",2.05,25));
+ clockms=20000;assert(take("acidCheck",3.05,25));
  assert(take("verify",2.5,25));recordSample();assert(measurement.flags==ATC_ON);
  assert(take("pause",2.5,25));assert(!checkedAt);
  assert(take("v686",2.5,25));clearDraft();assert(!take("v400",3.05,25));
- assert(take("v686",2.5,25));clockms=1800001;assert(!take("v400",3.05,25));
+ assert(take("v686",2.5,25));clockms+=1800001;assert(!take("v400",3.05,25));
  assert(take("v686",2.5,25));assert(take("v400",2.05,25));
- assert(take("v918",3.05,25));recordSample();assert(measurement.flags&UNCHECKED);
+ assert(take("v918",3.05,25));assert(!take("acidCheck",3.05,25));recordSample();assert(measurement.flags&UNCHECKED);
  puts("PASS calibration, missing temperature, interrupted draft, expiry, write failure, reversed set stays unchecked");
  hist=(Rec*)calloc(HIST,sizeof(Rec));assert(hist);
  FILE*f=fopen("records","wb");

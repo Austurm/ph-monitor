@@ -12,6 +12,8 @@
   Build with firmware/build.py using the versions in README.md.
 */
 
+#include <sys/stat.h>
+#include <errno.h>
 // ======================= YOUR SETTINGS =======================
 const char* WIFI_SSID = "YOUR_WIFI_NAME";
 const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";   // leave as-is in the field: the hotspot below still works
@@ -74,6 +76,10 @@ uint32_t lastSample = 0, lastLog = 0;
 WebServer server(80);
 String editKey;
 float draftMid = NAN, draftAcid = NAN, draftTemp = NAN;
+uint32_t referenceAt=0;
+bool referenceReady(){
+  return referenceAt && millis()-referenceAt<600000UL;
+}
 uint32_t draftStart = 0;
 uint32_t revision = 0, measuredAt = 0;
 float voltageWindow[6];
@@ -128,7 +134,7 @@ float rawPh(float v) {
 
 // Ideal Nernst slope scales with absolute temperature. Assumes pH 7 isopotential.
 // This corrects the electrode response, not the sample's chemistry.
-bool validTemp(float t) { return isfinite(t) && t >= -50 && t <= 100; }
+bool validTemp(float t) { return isfinite(t) && t >= -50 && t <= 100 && t!=85.0f; }
 bool atcActive() { return validTemp(calTemp) && validTemp(curT); }
 float toPh(float v) {
   float ph = rawPh(v);
@@ -143,7 +149,7 @@ float readTemp() {
   float t = tempSensor.getTempCByIndex(0);
   tempSensor.requestTemperatures();
   requestedTempAt=millis();
-  return age<=3500 && validTemp(t) && t!=85.0f ? t : NAN;
+  return age<=3500 && validTemp(t) ? t : NAN;
 }
 
 constexpr uint32_t MIN_EPOCH = 1600000000;
@@ -229,13 +235,25 @@ bool saveAllHistory() {
 bool loadHistory(){
   if(!hist || !historyMounted)return false;
   if(LittleFS.exists("/bad16") || LittleFS.exists("/hist.bad"))recovery=true;
-  const bool modern=LittleFS.exists(HIST_FILE);
-  const char* name=modern?HIST_FILE:
-    LittleFS.exists("/hist.bin")?"/hist.bin":
-    LittleFS.exists("/hist.tmp")?"/hist.tmp":"/next16";
-  if(!LittleFS.exists(name))return true;
+  // exists() conflates a failed read-open with absence. Only ENOENT allows fallback.
+  const char* candidates[]={HIST_FILE,"/next16","/hist.bin","/hist.tmp"};
+  const char* name=nullptr;
+  size_t fileSize=0;
+  for(const char* path:candidates){
+    struct stat info{};
+    char full[48];
+    snprintf(full,sizeof full,"/littlefs%s",path);
+    errno=0;
+    if(stat(full,&info)==0){name=path;fileSize=info.st_size;break;}
+    if(errno!=ENOENT || LittleFS.exists(path)){readFailed=true;return false;}
+  }
+  if(!name)return true;
+  const bool modern=name==HIST_FILE;
   bool legacy=strncmp(name,"/hist.",6)==0;
-  if(!loadFile(name,legacy)){readFailed=true;return false;}
+  File probe=LittleFS.open(name,"r");
+  if(!probe || probe.size()!=fileSize){readFailed=true;return false;}
+  probe.close();
+  if(!loadFile(name,legacy) || (!modern && LittleFS.exists(HIST_FILE))){readFailed=true;return false;}
   if(lostRecords)recovery=true;
   if(modern && !lostRecords)return true;
   if(strcmp(name,"/next16")==0){
@@ -304,11 +322,12 @@ void recordSample(){
   static uint32_t prevTime=0,prevUptime=0;
   const uint32_t t=nowUnix(),up=uptimeSeconds();
   uint32_t flags=0;
+  if(!referenceReady())referenceAt=0;
   if(prevTime && (!t || llabs(int64_t(t)-prevTime-(up-prevUptime))>3)){
-    ++segment;flags|=CLOCK_STEP;checkedAt=0;
+    referenceAt=0;++segment;flags|=CLOCK_STEP;checkedAt=0;
   }
   prevTime=t;prevUptime=up;
-  if(!validTemp(curT)||unchanged>=16||!t)checkedAt=0;
+  if(!validTemp(curT)||unchanged>=16||!t){checkedAt=0;referenceAt=0;}
   if(!checkedAt || captured!=7 || !preferencesOK)flags|=UNCHECKED;
   if(isfinite(draftMid))flags|=BUFFER;
   if(!stableSample())flags|=SETTLING;
@@ -325,12 +344,13 @@ void recordSample(){
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.6\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.6.1\",\"sample\":") + sampleId +
     ",\"device\":\"" + deviceId + "\",\"boot\":" + bootId +
     ",\"acquired\":" + timestamp(measurement.t) +
     ",\"uptime\":" + measurement.uptime + ",\"segment\":" + segment +
     ",\"flags\":" + measurement.flags + ",\"revision\":" + measurement.revision +
     ",\"check\":" + timestamp(measurement.check) +
+    ",\"referenceReady\":" + (referenceReady()?"true":"false") +
     ",\"verified\":" + (checkedAt?"true":"false") +
     ",\"nvs\":" + (preferencesOK?"true":"false") +
     ",\"recovery\":" + (recovery?"true":"false") +
@@ -407,20 +427,30 @@ void loadCal() {
 bool changeCal(String key, String token) {
   if(!preferencesOK || token!=captureToken() ||
      (key!="reset" && key!="pause" && (!stableSample() || unchanged>=16)))return false;
-  if(key=="verify"){
-    if(captured!=7 || !atcActive() || !nowUnix() || isfinite(draftMid) ||
-       curPh<BUF4 || curPh>9.18f)return false;
-    checkedAt=nowUnix();++revision;windowCount=0;
+  if(key=="acidCheck" || key=="baseCheck"){
+    // Gross polarity screen only. The operator must apply their own tighter limits.
+    const float target=key=="acidCheck"?BUF4:9.18f;
+    referenceAt=0;
+    if(checkedAt || !calSavedAt || calSavedAt>nowUnix() || captured!=7 || !isfinite(v918) || !atcActive() || !nowUnix() ||
+       isfinite(draftMid) || !isfinite(curPh) || fabsf(curPh-target)>0.2f)return false;
+    referenceAt=millis();++revision;windowCount=0;
     return true;
   }
-  if(key=="pause"){checkedAt=0;++revision;return true;}
+  if(key=="verify"){
+    if(!referenceReady() || !isfinite(curPh))return false;
+    if(captured!=7 || !atcActive() || !nowUnix() || isfinite(draftMid) ||
+       curPh<BUF4 || curPh>9.18f)return false;
+    referenceAt=0;checkedAt=nowUnix();++revision;windowCount=0;
+    return true;
+  }
+  if(key=="pause"){referenceAt=0;checkedAt=0;++revision;return true;}
   // Keep the working calibration intact until the entire set is saved.
   float a[] = {2.50f, 3.05f, NAN, NAN};
   uint32_t mask = 0;
   if (key != "reset") {
     if(!isfinite(curV)||curV<0.5f||curV>4.5f||!validTemp(curT))return false;
     if (key == "v686") {
-      clearDraft();
+      referenceAt=0;clearDraft();
       checkedAt=0;
       draftStart = millis();
       draftMid = curV;
@@ -448,6 +478,7 @@ bool changeCal(String key, String token) {
   if(prefs.getBytes("cal4",&saved,sizeof saved)!=sizeof saved || memcmp(&next,&saved,sizeof next)){
     preferencesOK=false;checkedAt=0;return false;
   }
+  referenceAt=0;
   calRevision=esp_crc32_le(0,(const uint8_t*)&next,sizeof next);
   checkedAt=0;windowCount=0;
   clearDraft();
