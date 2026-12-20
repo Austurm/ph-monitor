@@ -34,7 +34,14 @@ Start a session for each site. Enter the coordinates, date and field notes, sele
 
 End the session and export its report as PDF, CSV or JSON. Sessions stay in the browser on the site where you recorded them. Export before clearing browser storage or switching devices. Demo readings are isolated from field data.
 
-Update to 1.2 for the new offline dashboard, firmware identification and calibration records. Leave **Erase device** unchecked. Older calibration values may show an unknown date until you capture fresh buffers with the clock synchronized.
+### Version 1.3 field checklist
+
+1. Back up reports first. Update without selecting **Erase device**. Older calibration values remain available for preview. Named research sessions require a new, dated three-point set from firmware 1.3.
+2. Check the computer or phone clock. Wait for stable readings and capture 6.86, 4.01 and 9.18 in that order within 30 minutes. Starting with 6.86 clears any pending set. The board keeps the previous calibration active until the full new set passes voltage and slope checks. Restarting the board discards pending points. Repeat after adjusting the potentiometer.
+3. Verify probe response with known buffers. An unchanged voltage for 16 consecutive samples over roughly 30 seconds triggers a flat-signal warning. The dashboard ends an active session on this warning or a calibration change. A flat signal can occur in steady water, and electrical noise can conceal a faulty probe.
+4. For Wi-Fi calibration or clearing board history, connect over USB first and choose **Wi-Fi edit key**. Keep this device-specific key private. Enter it when prompted on the board dashboard. USB edits and Wi-Fi viewing need no key. The board uses HTTP, so only use a trusted network. A full erase generates a new key.
+5. Export named sessions before leaving the site. IndexedDB stores them in chunks of 128 readings, up to 20,000 per session. The dashboard can still read older local sessions. If storage fails, end the session and export the unsaved copy before closing the tab. Browser storage is finite and can be cleared by the browser.
+6. Named reports carry the session calibration. General history reports mark calibration unknown. Wi-Fi charts share a live window of up to 1,800 samples over the older minute log. Lines break across gaps longer than 1.5 times the expected interval. The general Wi-Fi report uses the minute log.
 
 ## Wiring
 
@@ -62,7 +69,7 @@ Check for a 4.7 kΩ pull-up between DAT and VCC on the adapter. Add one only if 
 
 Save a report as a backup. Use the [current dashboard](https://austurm.github.io/ph-monitor/) in Chrome or Edge. Refresh an old tab before installing. Choose **Connect → Install firmware**. **Leave “Erase device” unchecked.** Cancel if the installer says all data will be erased.
 
-Version 1.2 uses separate firmware parts. The normal update from 1.0, 1.1 or 1.2 on the same default 4 MB ESP32 layout skips calibration (NVS) and history (LittleFS). An explicit erase, another partition layout or the old merged binary can still wipe data. The monitor reads existing calibration keys and 16-byte history records. A failed mount only initializes the known history partition if every byte is blank. If the storage warning appears, save a report before disconnecting power.
+Version 1.3 uses separate firmware parts. The normal update from 1.0, 1.1 or 1.2 on the same default 4 MB ESP32 layout skips calibration (NVS) and history (LittleFS). An explicit erase, another partition layout or the old merged binary can still wipe data. The monitor reads existing calibration keys and 16-byte history records. A failed mount only initializes the known history partition if every byte is blank. If the storage warning appears, save a report before disconnecting power.
 
 ## Before field day
 

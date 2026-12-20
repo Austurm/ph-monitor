@@ -55,6 +55,15 @@ float curV = NAN, curPh = NAN, curT = NAN;
 uint32_t lastSample = 0, lastLog = 0;
 
 WebServer server(80);
+String editKey;
+float draftMid = NAN, draftAcid = NAN, draftTemp = NAN;
+uint32_t draftStart = 0;
+void clearDraft() { draftMid = draftAcid = draftTemp = NAN; }
+bool authorizeEdit() {
+  if (editKey.length() == 16 && server.header("X-Monitor-Key") == editKey) return true;
+  server.send(403, "application/json", "{}");
+  return false;
+}
 Preferences prefs;
 OneWire oneWire(TEMP_PIN);
 DallasTemperature tempSensor(&oneWire);
@@ -196,7 +205,8 @@ void addHistory() {
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.2\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.3\",\"sample\":") + sampleId +
+         ",\"draftMid\":" + num(draftMid,5) + ",\"draftAcid\":" + num(draftAcid,5) +
          ",\"calMask\":" + captured + ",\"calAt\":" + timestamp(calSavedAt) +
          ",\"t\":" + timestamp(nowUnix()) + ",\"ph\":" + num(curPh, 3) + ",\"v\":" + num(curV, 5) +
          ",\"temp\":" + num(curT, 2) + ",\"v686\":" + num(v686, 5) + ",\"v400\":" + num(v400, 5) +
@@ -233,12 +243,20 @@ void useCal(const float* a) {
 }
 void loadCal() {
   Calibration current;
+  // Only a complete, ordered v1.3 run can certify all three points.
+  if (prefs.getBytesLength("cal4") == sizeof(current) &&
+      prefs.getBytes("cal4", &current, sizeof(current)) == sizeof(current) &&
+      validCal(current.points[0], current.points[1], current.points[2], current.points[3])) {
+    useCal(current.points);
+    calSavedAt = current.savedAt;
+    captured = current.captured;
+    return;
+  }
   if (prefs.getBytesLength("cal3") == sizeof(current) &&
       prefs.getBytes("cal3", &current, sizeof(current)) == sizeof(current) &&
       validCal(current.points[0], current.points[1], current.points[2], current.points[3])) {
     useCal(current.points);
     calSavedAt = current.savedAt;
-    captured = current.captured;
     return;
   }
   float a[4];
@@ -251,16 +269,32 @@ void loadCal() {
   if (validCal(a[0], a[1], a[2], a[3])) useCal(a);
 }
 bool changeCal(String key) {
-  float a[] = {v686, v400, v918, calTemp};
-  if (key == "reset") { a[0] = 2.50f; a[1] = 3.05f; a[2] = a[3] = NAN; }
-  else if (key == "v686") { a[0] = curV; a[3] = curT; }
-  else if (key == "v400") a[1] = curV;
-  else if (key == "v918") a[2] = curV;
-  else return false;
+  // Keep the working calibration intact until the entire set is saved.
+  float a[] = {2.50f, 3.05f, NAN, NAN};
+  uint32_t mask = 0;
+  if (key != "reset") {
+    if (!isfinite(curV) || curV < 0.5f || curV > 4.5f) return false;
+    if (key == "v686") {
+      clearDraft();
+      draftStart = millis();
+      draftMid = curV;
+      draftTemp = curT;
+      return true;
+    }
+    if (!isfinite(draftMid) || millis() - draftStart > 1800000UL) return false;
+    float acid = key == "v400" ? curV : draftAcid;
+    float slope = (acid - draftMid) / 2.85f;
+    if (!isfinite(slope) || fabsf(slope) < 0.03f || fabsf(slope) > 0.45f) return false;
+    if (key == "v400") { draftAcid = curV; return true; }
+    float ratio = (draftMid - curV) / 2.32f / slope;
+    if (key != "v918" || ratio < 0.5f || ratio > 2.0f || !nowUnix()) return false;
+    a[0] = draftMid; a[1] = acid; a[2] = curV; a[3] = draftTemp;
+    mask = 7;
+  }
   if (!validCal(a[0], a[1], a[2], a[3])) return false;
-  uint32_t mask = key == "reset" ? 0 : (captured | (key == "v686" ? 1 : key == "v400" ? 2 : 4));
   Calibration next = {{a[0], a[1], a[2], a[3]}, mask ? nowUnix() : 0, mask};
-  if (prefs.putBytes("cal3", &next, sizeof(next)) != sizeof(next)) return false;
+  if (prefs.putBytes("cal4", &next, sizeof(next)) != sizeof(next)) return false;
+  clearDraft();
   calSavedAt = next.savedAt;
   captured = mask;
   useCal(a);
@@ -268,6 +302,7 @@ bool changeCal(String key) {
   return true;
 }
 void handleCal() {
+  if (!authorizeEdit()) return;
   if (!changeCal(server.arg("capture"))) { server.send(400, "application/json", "{}"); return; }
   sendNow();
 }
@@ -289,6 +324,7 @@ void readSerial() {
     char c = Serial.read();
     if (c != '\n') { if (line.length() < 64) line += c; continue; }
     line.trim();
+    if (line == "EDITKEY") Serial.println("KEY=" + editKey);
     if (line.startsWith("TIME=")) syncClock(line.substring(5));
     // Ignore legacy CAL= messages sent automatically by old dashboards.
     if (line.startsWith("CAPTURE=")) {
@@ -302,6 +338,7 @@ void handleTime() {
   server.send(syncClock(server.arg("t")) ? 200 : 400, "application/json", "{}");
 }
 void handleClear() {
+  if (!authorizeEdit()) return;
   if (historyMounted &&
       ((LittleFS.exists("/hist.tmp") && !LittleFS.remove("/hist.tmp")) ||
        (LittleFS.exists(HIST_FILE) && !LittleFS.remove(HIST_FILE)))) {
@@ -330,6 +367,14 @@ void setup() {
   // Own hotspot always on (for the field); also join normal WiFi if it's been filled in
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(AP_SSID, AP_PASS);
+  editKey = prefs.getString("wifiEdit", "");
+  if (editKey.length() != 16) {
+    char key[17];
+    snprintf(key, sizeof(key), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    if (prefs.putString("wifiEdit", key) == 16) editKey = key;
+  }
+  const char* headers[] = {"X-Monitor-Key"};
+  server.collectHeaders(headers, 1);
   Serial.printf("Hotspot \"%s\" (password %s): open http://%s/\n", AP_SSID, AP_PASS, WiFi.softAPIP().toString().c_str());
   if (strcmp(WIFI_SSID, "YOUR_WIFI_NAME") != 0) {
     WiFi.setAutoReconnect(true);
@@ -361,6 +406,7 @@ void setup() {
 }
 
 void loop() {
+  if (isfinite(draftMid) && millis() - draftStart > 1800000UL) clearDraft();
   server.handleClient();
   readSerial();
   resolveTime();
