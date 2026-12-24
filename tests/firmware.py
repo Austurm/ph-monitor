@@ -1,4 +1,4 @@
-"""Host tests of functions taken directly from the sketch, using file and clock doubles."""
+"""Host tests of functions taken directly from the sketch, using file, probe and clock doubles."""
 import os
 import shutil
 import subprocess
@@ -21,19 +21,34 @@ code=r'''
 #include <string.h>
 #include <assert.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <sys/stat.h>
 
+#define HEX 16
+// Stand-ins for <algorithm>, because the ZIG build below has no C++ library.
+size_t min(size_t a,size_t b){return a<b?a:b;}
+struct Range{float*first,*second;};
+Range minmax_element(float*a,float*b){
+ Range r{a,a};
+ for(;a<b;++a){if(*a<*r.first)r.first=a;if(*a>*r.second)r.second=a;}
+ return r;
+}
 struct String{
- const char*s;
- bool operator!=(String a){return strcmp(s,a.s);}
- bool operator==(const char*a){return !strcmp(s,a);}
- bool operator!=(const char*a){return strcmp(s,a);}
+ char s[40];
+ String(const char*a=""){snprintf(s,sizeof s,"%s",a);}
+ String(uint32_t n,int base=10){snprintf(s,sizeof s,base==HEX?"%x":"%u",(unsigned)n);}
+ bool operator==(const String&b)const{return !strcmp(s,b.s);}
+ bool operator!=(const String&b)const{return strcmp(s,b.s);}
+ void operator+=(const String&b){size_t n=strlen(s);snprintf(s+n,sizeof s-n,"%s",b.s);}
+ String operator+(const String&b)const{String r=*this;r+=b;return r;}
+ int indexOf(char c)const{const char*p=strchr(s,c);return p?int(p-s):-1;}
+ String substring(int a)const{return String(s+a);}
+ const char*c_str()const{return s;}
 };
 uint32_t clockms=0;
 uint32_t millis(){return clockms;}
 uint32_t nowUnix(){return 1700000000+clockms/1000;}
 uint32_t uptimeSeconds(){return clockms/1000;}
-bool stableSample(){return true;}
-String captureToken(){return {"ok"};}
 struct Fake{
  bool fail=false;
  unsigned char buf[64];
@@ -47,28 +62,57 @@ uint32_t esp_crc32_le(uint32_t crc,const uint8_t *b,size_t n){
 }
 struct File{
  FILE*f;
+ ~File(){close();}
  operator bool(){return f!=nullptr;}
+ void close(){if(f)fclose(f);f=nullptr;}
  size_t size(){long p=ftell(f);fseek(f,0,SEEK_END);long n=ftell(f);fseek(f,p,SEEK_SET);return n;}
  size_t read(uint8_t*b,size_t n){return fread(b,1,n,f);}
- ~File(){if(f)fclose(f);}
+ size_t write(const uint8_t*b,size_t n){return fwrite(b,1,n,f);}
+ bool seek(size_t p){return !fseek(f,p,SEEK_SET);}
 };
-struct FS{File open(const char*path,const char*){return {fopen(path,"rb")};}}LittleFS;
+struct FS{ // the board's root folder is the working folder of the test
+ static const char*host(const String&p){return p.s+(p.s[0]=='/');}
+ File open(const String&p,const char*mode){return {fopen(host(p),*mode=='w'?"wb":"rb")};}
+ bool exists(const String&p){return open(p,"r");}
+ bool rename(const String&a,const String&b){remove(host(b));return !::rename(host(a),host(b));}
+ int formats=0;
+ bool format(){++formats;return true;}
+ bool begin(bool){return true;}
+}LittleFS;
+struct Server{
+ String format;int code=0;
+ String arg(const char*){return format;}
+ void send(int c,const char*,const char*){code=c;}
+}server;
+bool authorizeEdit(){return true;}
+struct Probe{ // like DallasTemperature, only begin() looks for probes
+ bool plugged=false;int found=0;
+ void begin(){found=plugged;}
+ int getDeviceCount(){return found;}
+ float getTempCByIndex(int){return plugged&&found?25:-127;}
+ void requestTemperatures(){}
+}tempSensor;
 const int HIST=1440;
 '''
 code+=section('enum Quality','WebServer server')
-code+=section('float draftMid','void observeVoltage')
-code+=section('void clearDraft','bool authorizeEdit')
+code+=section('float draftMid','bool authorizeEdit')
 code+=section('float rawPh','// Reads the DS18B20')
+code+=section('float readTemp','constexpr uint32_t MIN_EPOCH')
 code+=section('static_assert(sizeof(Rec)','// Never infer')
-code+=section('void pushHist','bool saveAllHistory')
+code+=section('void pushHist','void resolveTime').replace('"/littlefs%s"','".%s"')
 code+=section('void recordSample','// ---------- Web handlers')
 code+=section('bool validCal','void loadCal')
 code+=section('bool changeCal','void handleCal')
+code+=section('void handleClear','// ---------- Setup / loop')
 code+=r'''
-bool take(const char*k,float v,float t){curV=v;curT=t;curPh=toPh(v);return changeCal({k},{"ok"});}
+// Samples every 2 s in one solution. The slight noise keeps the signal from looking flat.
+void dip(float v,float t,int samples=30){
+ while(samples--){clockms+=2000;++sampleId;curV=v+(samples&1)*.001f;curT=t;curPh=toPh(curV);observeVoltage();}
+}
+bool take(const char*k,float v,float t){dip(v,t);return changeCal(k,captureToken());}
 int main(){
  preferencesOK=true;
- assert(!changeCal({"reset"},{"old"}));
+ assert(!changeCal("reset","old"));
  assert(!take("v686",2.5,NAN));
  assert(take("v686",2.5,25));
  assert(!take("v400",3.05,10));
@@ -84,14 +128,33 @@ int main(){
  assert(!take("verify",2.5,25));
  assert(!take("acidCheck",2.5,25));
  assert(!take("acidCheck",2.05,25));
- clockms=20000;assert(take("acidCheck",3.05,25));
- assert(take("verify",2.5,25));recordSample();assert(measurement.flags==ATC_ON);
+ assert(take("acidCheck",3.05,25));
+ assert(take("verify",2.5,25));dip(2.5,25);recordSample();assert(measurement.flags==ATC_ON);
+ for(int i=0;i<4;i++){curT=NAN;recordSample();}
+ assert(checkedAt&&measurement.flags&TEMP_FAULT);
+ curT=25;recordSample();
+ for(int i=0;i<4;i++){curT=NAN;recordSample();}
+ assert(checkedAt);recordSample();assert(!checkedAt);
+ assert(take("acidCheck",3.05,25));assert(take("verify",2.5,25));
  assert(take("pause",2.5,25));assert(!checkedAt);
  assert(take("v686",2.5,25));clearDraft();assert(!take("v400",3.05,25));
  assert(take("v686",2.5,25));clockms+=1800001;assert(!take("v400",3.05,25));
  assert(take("v686",2.5,25));assert(take("v400",2.05,25));
  assert(take("v918",3.05,25));assert(!take("acidCheck",3.05,25));recordSample();assert(measurement.flags&UNCHECKED);
  puts("PASS calibration, missing temperature, interrupted draft, expiry, write failure, reversed set stays unchecked");
+ String seen=captureToken();sampleId+=5;assert(recentToken(seen));
+ ++sampleId;assert(!recentToken(seen));
+ seen=captureToken();++revision;assert(!recentToken(seen));
+ assert(!recentToken(String(sampleId+3)+":"+String(revision)));assert(!recentToken(":")&&!recentToken("ok"));
+ float off=.2f; // volts still to go for a probe that needs two minutes to settle
+ windowCount=0;
+ do{off*=.951f;dip(2.5f+off,25,1);}while(!stableSample());
+ assert(off>.05f&&!settledSample());
+ while(!settledSample()){off*=.951f;dip(2.5f+off,25,1);}
+ assert(off<.006f);
+ readTemp();tempSensor.plugged=true;
+ clockms+=2000;readTemp();clockms+=2000;assert(readTemp()==25);
+ puts("PASS old and fake tokens, slow probe, probe plugged in late");
  hist=(Rec*)calloc(HIST,sizeof(Rec));assert(hist);
  FILE*f=fopen("records","wb");
  for(unsigned i=0;i<4;i++){
@@ -110,12 +173,32 @@ int main(){
  assert(loadFile("legacy",true));assert(histCount==2&&lostRecords==2&&hist[1].flags==LEGACY);
  for(int i=0;i<4320;i++)pushHist(measurement);
  assert(histCount==HIST&&rolling);
- free(hist);
  puts("PASS legacy and current history corruption, valid suffix, partial tails and ring wrap");
+ // Power cut during the first start after v1.5: the old file is complete, its copy is not.
+ Rec r=measurement;r.crc=crcOf(r);
+ f=fopen("hist.bin","wb");for(int i=0;i<100;i++)fwrite(&r,1,16,f);
+ fclose(f);
+ f=fopen("next16","wb");fwrite(&r,1,sizeof r,f);
+ fclose(f);
+ for(int start=0;start<2;start++){
+   histHead=histCount=lostRecords=0;historyMounted=true;
+   assert(loadHistory()&&histCount==100&&!lostRecords&&!recovery);
+   assert(LittleFS.exists("/hist.bin")&&LittleFS.exists(HIST_FILE)&&!LittleFS.exists("/next16"));
+ }
+ puts("PASS power cut during the upgrade from v1.5");
+ // Storage is erased only when it does not work and the operator asks for it.
+ historyOK=true;server.format="1";handleClear();
+ assert(server.code==200&&!histCount&&!LittleFS.formats);
+ historyMounted=historyOK=false;server.format="";handleClear();
+ assert(server.code==503&&!LittleFS.formats);
+ server.format="1";handleClear();
+ assert(server.code==200&&historyOK&&LittleFS.formats==1);
+ free(hist);
+ puts("PASS clear and storage repair");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
-    Path(tmp,'test.cpp').write_text(code,encoding='utf8')
+    Path(tmp,'test.cpp').write_text(code.replace('std::',''),encoding='utf8')
     compiler=[os.environ['ZIG'],'cc','-nostdlib++','-fno-exceptions'] if 'ZIG' in os.environ else [shutil.which('c++') or 'g++']
     exe=Path(tmp,'test.exe' if os.name=='nt' else 'test')
     subprocess.run([*compiler,'-std=c++17','test.cpp','-o',str(exe)],cwd=tmp,check=True)

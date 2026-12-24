@@ -1,6 +1,6 @@
 {
   "name": "Freshwater pH Monitor",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "new_install_prompt_erase": true,
   "builds": [
     {
@@ -19,7 +19,7 @@
           "offset": 57344
         },
         {
-          "path": "application.bin?v=1.6.2",
+          "path": "application.bin?v=1.6.3",
           "offset": 65536
         }
       ]

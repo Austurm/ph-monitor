@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     page.wait_for_selector('#auditPanel', timeout=3000)
     page.evaluate("""()=>{
       const t=Date.now();
-      const n={firmware:'1.6.2',sample:1,token:'1:901',device:'aa11223344556677',boot:1,
+      const n={firmware:'1.6.3',sample:1,token:'1:901',device:'aa11223344556677',boot:1,
         revision:5,segment:0,flags:256,verified:true,uptime:300,acquired:t,check:t-20000,
         v:2.5,ph:6.86,temp:25,calTemp:25,atc:true,v686:2.5,v400:3.05,v918:2.05,
         t,calAt:t-30000,calMask:7};

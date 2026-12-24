@@ -94,6 +94,13 @@ def run(b):
       await capture('v918');showDialog=orig;
     }""")
     assert e("prompted.includes('Polarity mismatch')&&!commands.some(c=>c.startsWith('CAPTURE'))")
+    e("""async()=>{
+      const orig=showDialog;prompted=[];
+      showDialog=async o=>{prompted.push(o.title);return true};
+      boardState={...boardState,captureReady:false};
+      await capture('v686');showDialog=orig;
+    }""")
+    assert e("prompted.join()==='Let the probe settle'&&!commands.some(c=>c.startsWith('CAPTURE'))")
     e('stopUSB()')
     print('PASS serial framing, timeout, retry, QR decode, copy, temperature, two tabs, duplicate, reboot')
     p = page(b.new_context())
@@ -114,7 +121,7 @@ def run(b):
       api=()=>new Promise(r=>resolve=r);let a=pollNow();api=async()=>({...n,sample:10});await pollNow();resolve({...n,sample:9});await a;
       handleLine('APKEY='+'b'.repeat(16))}""")
     assert e("lastSampleId===10&&$('password').hidden&&!$('credential')")
-    e("""async()=>{let resolve;api=()=>new Promise(r=>resolve=r);const a=pollHistory();
+    e("""async()=>{data=[];let resolve;api=()=>new Promise(r=>resolve=r);const a=pollHistory();
       api=async()=>[[1700000120000,9,2,25],[1700000060000,7,2,null],[1700000060000,7,2,null],[null,5,2,null],['bad']];
       await pollHistory();resolve([[1700000000000,6,2,25]]);await a}""")
     assert e("data[0].ph===9&&data[2].reason==='Duplicate'&&undated.length===1&&gapFor(data[1],data[0],3000)===-1")
@@ -230,6 +237,32 @@ def run(b):
     f=report(p,False)
     assert 'Board minute log' in f.locator('#context').inner_text()
     close(p)
+    p.close()
+    # The clock is wrong from the first reading, then history storage fails.
+    p=page(b.new_context())
+    e=p.evaluate
+    e("""async()=>{
+      const t=Date.now()-120000;
+      window.frame={firmware:'1.6.3',sample:7,token:'7:4',device:'a'.repeat(16),boot:2,revision:9,segment:0,
+        flags:256,verified:true,uptime:300,acquired:t,check:t-10000,v:2.5,ph:6.86,temp:25,
+        calTemp:25,atc:true,v686:2.5,v400:3.05,v918:2.05,t,calAt:t,calMask:7,storage:true};
+      window.fetch=async path=>Response.json(path.endsWith('history')?[]:frame);
+      await initDevice();wifiTimers.forEach(clearInterval);
+    }""")
+    assert e("!fresh()&&!$('setClock').hidden&&!!$('clockWarning').textContent")
+    e("receive({...frame,sample:8,token:'8:4',t:Date.now(),acquired:Date.now()})")
+    assert e("fresh()&&!$('clockWarning').textContent")
+    e("""async()=>{
+      window.asked=[];edit=async path=>{asked.push(path);return true};
+      for(const storage of [true,false]){
+        boardState={...boardState,storage};
+        const done=$('btnClear').onclick();
+        asked.push(document.querySelector('.modal .t').textContent);
+        document.querySelector('.modal .ok').click();await done;
+      }
+    }""")
+    assert e('asked')==['Delete all readings?','/api/clear','Repair board storage?','/api/clear?format=1']
+    print('PASS wrong board clock and storage repair')
     p.close()
     c=b.new_context()
     p=page(c)

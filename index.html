@@ -193,7 +193,7 @@
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
       <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>Keep data by leaving “Erase device” unchecked</small></span></button>
-      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6.2" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6.3" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -229,7 +229,7 @@
     </div>
     <details class="card cal">
       <summary><span class="label">Calibration</span></summary>
-      <p>Keep all buffers at the same temperature, near 25 °C. Start with 6.86, then 4.01 and 9.18. Rinse both probes between buffers and wait for stable readings before each capture.</p>
+      <p>Keep all buffers at the same temperature, near 25 °C. Start with 6.86, then 4.01 and 9.18. Rinse both probes between buffers, then keep them still for about a minute before each capture.</p>
       <p>Pause qualification before entering any buffer. All three temperatures are required in v1.6. Check polarity and confirm an independent solution before collecting field data.</p>
       <div class="row"><span>pH 6.86 point</span><span id="c686">--</span></div>
       <p>Use fresh buffers in order within 30 minutes. Capturing 6.86 starts a new set. The previous calibration remains active until 9.18 is accepted.</p>
@@ -260,7 +260,7 @@
       <a id="undatedDownload" download="undated-readings.csv">Save undated readings as CSV</a>
     </div>
     <section class="card" id="auditPanel" hidden aria-label="Debug session">
-      <div class="label">Debug session · dashboard 1.6.2</div>
+      <div class="label">Debug session · dashboard 1.6.3</div>
       <div id="auditStats"></div>
       <details open><summary>Recent events · UTC</summary><pre id="auditEvents"></pre></details>
       <div class="tools12">
@@ -513,8 +513,8 @@ const rangeOK = p => Number.isFinite(p) && p>=0 && p<=14;
 const tick=()=>performance.now()+1;
 let clockOffset=null,clockSegment=data.at(-1)?.segment??0;
 const fresh=()=>freshAt>0 && tick()-freshAt<9000;
-const supportsReference=n=>['1.6.1','1.6.2'].includes(n?.firmware);
-const modern=n=>['1.6','1.6.1','1.6.2'].includes(n?.firmware);
+const supportsReference=n=>['1.6.1','1.6.2','1.6.3'].includes(n?.firmware);
+const modern=n=>['1.6','1.6.1','1.6.2','1.6.3'].includes(n?.firmware);
 const validFrame=n=>n && Number.isFinite(n.ph)&&Number.isFinite(n.v)&&n.v>=0&&n.v<=10&&
   (n.temp==null||isTemp(n.temp))&&calOk(n)&&optionalFlag(n.atc)&&optionalFlag(n.storage)&&
   (n.calTemp==null||isTemp(n.calTemp))&&(!n.atc||(isTemp(n.temp)&&isTemp(n.calTemp)))&&
@@ -549,7 +549,7 @@ function stable(){
   return window6.length===6 && window6[5].time-window6[0].time>=8000 &&
     Math.max(...window6.map(r=>r.v))-Math.min(...window6.map(r=>r.v))<=0.02;
 }
-const compatible=n=>['1.4','1.5','1.6','1.6.1','1.6.2'].includes(n?.firmware);
+const compatible=n=>['1.4','1.5','1.6','1.6.1','1.6.2','1.6.3'].includes(n?.firmware);
 function assessment(n){
   if(!n)return 'Unknown';
   if(n.draftMid!=null)return n.draftAcid==null?'Next: pH 4.01':'Next: pH 9.18';
@@ -588,9 +588,11 @@ function receive(n){
   const stamp=modern(n)?n.acquired:n.t;
   if(stamp!=null&&Math.abs(wall-stamp)>9000){
     auditEvent('late');rememberDelayed(n);
+    acceptBoard(n);usbControls();   // without board details "Correct clock" stays hidden
     $('clockWarning').textContent='Delayed sample or clock mismatch. Check board time.';
     return;
   }
+  if($('clockWarning').textContent.startsWith('Delayed'))$('clockWarning').textContent='';
   if(modern(n)){
     if(retired.has(boot)||(lastDevice&&lastDevice!==n.device)){
       auditEvent('retiredOrForeign');rememberDelayed(n);return;
@@ -617,7 +619,7 @@ function receive(n){
     audit.previous=now;
   }
   lastSampleId=n.sample;
-  if(!fresh()||now-freshAt>3500)recent=[];
+  if(!fresh())recent=[];
   recent.push({time:now,v:n.v});if(recent.length>16)recent.shift();
   acceptBoard(n);
   live={t:n.acquired??wall,acquired:n.acquired??null,received:wall,segment:n.segment??0,
@@ -690,6 +692,7 @@ function captureValidator(which){
     if(initialBoot!==lastBoot||!fresh()||!compatible(n)||!revision||n.token?.split(':')[1]!==revision||
        JSON.stringify([n.draftMid,n.draftAcid])!==draft)throw Error('Calibration changed');
     if(!['reset','pause'].includes(which)&&(Math.abs(n.v-initialVoltage)>0.02||!stable()||flat()||n.v<0.5||n.v>4.5||
+       (/^v\d/.test(which)&&n.captureReady===false)||
        (!['verify','acidCheck','baseCheck','v686'].includes(which)&&n.draftMid==null)||(which==='v918'&&n.draftAcid==null)))
       throw Error('Signal changed');
     return n.token;
@@ -707,7 +710,7 @@ async function edit(path,validate=null){
   return true;
 }
 async function api(path, opts = {}) {
-  const r=await fetch(BASE+path,{...opts,cache:'no-store',signal:AbortSignal.timeout(path==='/api/history'?12000:4000)});
+  const r=await fetch(BASE+path,{...opts,cache:'no-store',signal:AbortSignal.timeout(path==='/api/history'?12000:path.includes('format=1')?30000:4000)});
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
@@ -1044,7 +1047,7 @@ function auditSnapshot(){
   const n=boardState,elapsed=Math.round((tick()-audit.start)/1000);
   const mode=demoTimer?'Demo':DEVICE?'Wi-Fi':port?'USB':requestedUSB?'USB waiting':'Offline';
   const age=t=>t?Math.max(0,Math.round(tick()-t)):null;
-  return {dashboard:'1.6.2',utc:new Date().toISOString(),elapsed,mode,
+  return {dashboard:'1.6.3',utc:new Date().toISOString(),elapsed,mode,
     firmware:compatible(n)?n.firmware:null,fresh:fresh(),ageMs:age(freshAt),
     sample:uint(n?.sample)?n.sample:null,flags:uint(n?.flags)?n.flags:null,
     checked:live&&!demoTimer&&fresh()?!live.reason:null,
@@ -1234,6 +1237,7 @@ async function capture(which) {
       return notice('Capture in order','Start with 6.86, then 4.01, then 9.18. Finish within 30 minutes.');
     if(flat() || lastV<0.5 || lastV>4.5)return notice('Check probe response','Flat signal or voltage out of range. Verify the probe and wiring.');
     if(!stable())return notice('Wait for a stable signal','Let the voltage settle before capturing.');
+    if(n.captureReady===false)return notice('Let the probe settle','Keep both probes still in this buffer for about a minute, then capture.');
     if(which==='v918' && assessment({...n,draftMid:null,v686:n.draftMid,v400:n.draftAcid,v918:lastV})==='Check voltages')
       return notice('Check buffer voltages','The slopes do not agree. Verify the buffers and probe.');
     if(modern(n)&&!isTemp(n.temp))return notice('Temperature required','Wait for a valid conversion.');
@@ -1328,14 +1332,16 @@ $('calReset').onclick = async () => {
 // ---------- Buttons ----------
 $('btnClear').onclick = async () => {
   if(demoTimer){data=[];render();return;}
-  const originEpoch=wifiEpoch;
-  if (!await showDialog({ title: 'Delete all readings?', icon: 'trash', danger: true, ok: 'Delete', cancel: 'Cancel',
+  const originEpoch=wifiEpoch,repair=DEVICE&&boardState?.storage===false;
+  if (!await showDialog(repair?{ title: 'Repair board storage?', icon: 'trash', danger: true, ok: 'Erase and repair', cancel: 'Cancel',
+    text:['The board cannot use its history storage and is saving nothing. Repair erases that storage completely, including legacy and recovery files. Calibration and passwords stay.',
+      'Back up all data first using #debug. This cannot be undone.'] }:{ title: 'Delete all readings?', icon: 'trash', danger: true, ok: 'Delete', cancel: 'Cancel',
     text:[DEVICE?'Clear active board history? Legacy and recovery files remain.':'Clear ALL saved v1.6 USB rows on this origin, including older rows outside this view? v1.5 data remains.',
       'Back up all data first using #debug. This cannot be undone.'] }))return;
   if(originEpoch!==wifiEpoch)return;
   if(DEVICE){
     try{
-      if(await edit('/api/clear')&&DEVICE&&originEpoch===wifiEpoch){
+      if(await edit('/api/clear'+(repair?'?format=1':''))&&DEVICE&&originEpoch===wifiEpoch){
         ++historyId;wifiLive=[];data=[];showUndated([]);lastSync=0;render();await pollHistory();
       }
     }catch{notice('Clear not confirmed','Refresh history before retrying.')}
@@ -1801,7 +1807,7 @@ function render() {
   $('atc').textContent = !boardState ? '--' : boardState.atc ? 'On · ' + boardState.calTemp.toFixed(1) + ' °C ref'
     : boardState.temp == null ? 'Off · no probe' : 'Off · calibrate';
   $('storageNote').hidden = boardState?.storage !== false;
-  $('storageNote').textContent = 'History storage unavailable. New readings may only be in memory. Save a report before powering off.';
+  $('storageNote').textContent = 'History storage unavailable. New readings may only be in memory. Save a report before powering off. Then use Clear over Wi-Fi to repair it.';
   const last=fresh()?live:data[data.length-1];
   const quality=assessment(boardState);
   $('readingLabel').textContent=demoTimer?'Demo pH':fresh()?(live.acquired?'Current pH':'Received pH · time unverified'):last?'Historical pH':'Waiting for live pH';
@@ -1809,7 +1815,7 @@ function render() {
     quality+' · '+(live.reason||'Operator checked');
   $('quality').className=fresh()&&!live?.reason?'':'warn12';
   $('version').textContent=boardState?.firmware|| (fresh()?'Legacy / unknown':'—');
-  $('calInfo').textContent=quality+' · Last capture '+timeLabel(boardState?.calAt)+' · Board time '+timeLabel(boardState?.t);
+  $('calInfo').textContent=(!fresh()||boardState?.captureReady==null?'':boardState.captureReady?'Ready to capture · ':'Not ready to capture, keep still · ')+quality+' · Last capture '+timeLabel(boardState?.calAt)+' · Board time '+timeLabel(boardState?.t);
   $('stable').textContent=fresh()?(flat()?'Flat signal · check probe':stable()?'Stable':'Settling'):'—';
   $('diag').textContent=(deviceInfo||'No device selected')+' · '+(fresh()?'Live':'No fresh frame')+' · '+$('version').textContent;
   usbControls();

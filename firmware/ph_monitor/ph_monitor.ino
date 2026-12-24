@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <errno.h>
 // ======================= YOUR SETTINGS =======================
+// The install files are public. build.py refuses to package them with your own WiFi filled in.
 const char* WIFI_SSID = "YOUR_WIFI_NAME";
 const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";   // leave as-is in the field: the hotspot below still works
 const char* AP_SSID   = "pH-Monitor";             // the ESP32's own hotspot
@@ -82,23 +83,37 @@ bool referenceReady(){
 }
 uint32_t draftStart = 0;
 uint32_t revision = 0, measuredAt = 0;
-float voltageWindow[6];
+const unsigned SETTLE = 30;               // samples compared before a buffer capture (60 s)
+float voltageWindow[SETTLE];
 unsigned windowCount = 0;
+// A stalled loop (slow WiFi download) only skips samples. It says nothing about the probe, so the window stays.
 void observeVoltage() {
-  if (millis() - measuredAt > 3500) windowCount = 0;
   measuredAt = millis();
-  if (windowCount == 6) {
-    for (int i = 1; i < 6; ++i) voltageWindow[i-1] = voltageWindow[i];
+  if (windowCount == SETTLE) {
+    for (unsigned i = 1; i < SETTLE; ++i) voltageWindow[i-1] = voltageWindow[i];
     --windowCount;
   }
   unchanged = windowCount && voltageWindow[windowCount-1] == curV ? unchanged+1 : 1;
   voltageWindow[windowCount++] = curV;
 }
 String captureToken() { return String(sampleId) + ":" + String(revision); }
+// The dashboard polls every 2 s, so its token is often one sample old. Any calibration step changes the revision.
+bool recentToken(const String& token) {
+  const int sep = token.indexOf(':');
+  return sep > 0 && token.substring(sep+1) == String(revision) &&
+    sampleId - uint32_t(strtoull(token.c_str(), nullptr, 10)) <= 5;
+}
 bool stableSample() {
-  if (windowCount != 6 || millis() - measuredAt > 3000) return false;
-  auto limits = std::minmax_element(voltageWindow, voltageWindow + 6);
+  if (windowCount < 6 || millis() - measuredAt > 3000) return false;
+  auto limits = std::minmax_element(voltageWindow + windowCount - 6, voltageWindow + windowCount);
   return *limits.second - *limits.first <= 0.02001f;
+}
+// A slow probe looks stable for 10 s while it still drifts. Averages keep ADC noise from blocking a capture.
+bool settledSample() {
+  if (windowCount < SETTLE || !stableSample()) return false;
+  float drift = 0;
+  for (unsigned i = 0; i < 6; ++i) drift += voltageWindow[SETTLE-6+i] - voltageWindow[i];
+  return fabsf(drift / 6) <= 0.01f;
 }
 void clearDraft() {
   ++revision;
@@ -108,6 +123,11 @@ bool authorizeEdit() {
   if (editKey.length() == 16 && server.header("X-Monitor-Key") == editKey) return true;
   server.send(403, "application/json", "{}");
   return false;
+}
+String secret() {
+  char value[17];
+  snprintf(value,sizeof value,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
+  return String(value);
 }
 Preferences prefs;
 OneWire oneWire(TEMP_PIN);
@@ -147,6 +167,7 @@ float readTemp() {
   const uint32_t age = millis()-requestedTempAt;
   if (age < 750) return NAN; // DS18B20 maximum 12-bit conversion interval
   float t = tempSensor.getTempCByIndex(0);
+  if (!tempSensor.getDeviceCount()) tempSensor.begin();   // the library only looks for probes here
   tempSensor.requestTemperatures();
   requestedTempAt=millis();
   return age<=3500 && validTemp(t) ? t : NAN;
@@ -236,7 +257,8 @@ bool loadHistory(){
   if(!hist || !historyMounted)return false;
   if(LittleFS.exists("/bad16") || LittleFS.exists("/hist.bad"))recovery=true;
   // exists() conflates a failed read-open with absence. Only ENOENT allows fallback.
-  const char* candidates[]={HIST_FILE,"/next16","/hist.bin","/hist.tmp"};
+  // "/next16" may be half written. Try the complete old files first.
+  const char* candidates[]={HIST_FILE,"/hist.bin","/hist.tmp","/next16"};
   const char* name=nullptr;
   size_t fileSize=0;
   for(const char* path:candidates){
@@ -327,7 +349,10 @@ void recordSample(){
     referenceAt=0;++segment;flags|=CLOCK_STEP;checkedAt=0;
   }
   prevTime=t;prevUptime=up;
-  if(!validTemp(curT)||unchanged>=16||!t){checkedAt=0;referenceAt=0;}
+  // One failed or late temperature read is not a lost probe. Five in a row (10 s) is.
+  static uint8_t tempMisses=0;
+  if(validTemp(curT))tempMisses=0;else if(tempMisses<5)++tempMisses;
+  if(tempMisses>=5||unchanged>=16||!t){checkedAt=0;referenceAt=0;}
   if(!checkedAt || captured!=7 || !preferencesOK)flags|=UNCHECKED;
   if(isfinite(draftMid))flags|=BUFFER;
   if(!stableSample())flags|=SETTLING;
@@ -344,13 +369,14 @@ void recordSample(){
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.6.2\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.6.3\",\"sample\":") + sampleId +
     ",\"device\":\"" + deviceId + "\",\"boot\":" + bootId +
     ",\"acquired\":" + timestamp(measurement.t) +
     ",\"uptime\":" + measurement.uptime + ",\"segment\":" + segment +
     ",\"flags\":" + measurement.flags + ",\"revision\":" + measurement.revision +
     ",\"check\":" + timestamp(measurement.check) +
     ",\"referenceReady\":" + (referenceReady()?"true":"false") +
+    ",\"captureReady\":" + (settledSample()?"true":"false") +
     ",\"verified\":" + (checkedAt?"true":"false") +
     ",\"nvs\":" + (preferencesOK?"true":"false") +
     ",\"recovery\":" + (recovery?"true":"false") +
@@ -425,8 +451,9 @@ void loadCal() {
   if (validCal(a[0], a[1], a[2], a[3])) useCal(a);
 }
 bool changeCal(String key, String token) {
-  if(!preferencesOK || token!=captureToken() ||
-     (key!="reset" && key!="pause" && (!stableSample() || unchanged>=16)))return false;
+  const bool buffer=key=="v686" || key=="v400" || key=="v918";
+  if(!preferencesOK || !recentToken(token) ||
+     (key!="reset" && key!="pause" && (!(buffer?settledSample():stableSample()) || unchanged>=16)))return false;
   if(key=="acidCheck" || key=="baseCheck"){
     // Gross polarity screen only. The operator must apply their own tighter limits.
     const float target=key=="acidCheck"?BUF4:9.18f;
@@ -518,10 +545,11 @@ void readSerial() {
     if(line=="EDITKEY")Serial.println("KEY="+editKey);
     if(line=="APKEY")Serial.println("APKEY="+hotspotPass);
     if(line=="RESET_AP_PASSWORD_CONFIRM"){
-      char value[17];
-      snprintf(value,sizeof value,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
-      if(prefs.putString("ap16",value)==16){
-        hotspotPass=value;
+      // Replaces the hotspot password and the WiFi edit key.
+      const String key=secret(),pass=secret();
+      if(prefs.putString("wifiEdit",key)==16)editKey=key;
+      if(editKey==key && prefs.putString("ap16",pass)==16){
+        hotspotPass=pass;
         WiFi.softAPdisconnect(true);
         WiFi.softAP(AP_SSID,hotspotPass.c_str());
         Serial.println("AP_RESET_OK");
@@ -545,6 +573,11 @@ void handleTime() {
 }
 void handleClear() {
   if (!authorizeEdit()) return;
+  // Storage that does not work is erased only when the operator asks for exactly that.
+  if(hist && !historyOK && server.arg("format")=="1"){
+    historyMounted=LittleFS.format() && LittleFS.begin(false);
+    if(historyMounted){readFailed=recovery=false;lostRecords=0;}
+  }
   if(!hist||!historyMounted||readFailed){server.send(503,"application/json","{}");return;}
   // A committed empty modern file prevents legacy import on the next boot.
   int count=histCount;
@@ -576,11 +609,6 @@ void setup() {
   tempSensor.requestTemperatures();
   requestedTempAt=millis();
   // Own hotspot always on (for the field); also join normal WiFi if it's been filled in
-  auto secret=[](){
-    char value[17];
-    snprintf(value,sizeof value,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
-    return String(value);
-  };
   hotspotPass=prefs.getString("ap16","");
   if(!hotspotPass.length() && preferencesOK && !prefs.isKey("ap16")){
     hotspotPass=secret();
@@ -595,8 +623,7 @@ void setup() {
   revision=esp_random();
   editKey=prefs.getString("wifiEdit","");
   if (editKey.length() != 16) {
-    char key[17];
-    snprintf(key, sizeof(key), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    const String key = secret();
     if (prefs.putString("wifiEdit", key) == 16) editKey = key;
   }
   const char* headers[] = {"X-Monitor-Key"};
@@ -616,7 +643,10 @@ void setup() {
 
   configTime(0, 0, "pool.ntp.org", "time.google.com");   // real timestamps for the chart/CSV
 
-  server.on("/", []() { server.send_P(200, "text/html", INDEX_HTML); });
+  server.on("/", []() {
+    server.sendHeader("Content-Encoding", "gzip");
+    server.send_P(200, "text/html", (const char*)INDEX_GZ, sizeof INDEX_GZ);
+  });
   server.on("/api/now", sendNow);
   server.on("/api/history", sendHistory);
   server.on("/api/cal", HTTP_POST, handleCal);
