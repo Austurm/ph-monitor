@@ -1,4 +1,4 @@
-# Freshwater pH Monitor v1.6.3
+# Freshwater pH Monitor v1.6.4
 
 A pH logger for river water, built with an **ESP32** and a **PH-4502C** pH sensor, with a web dashboard that runs on a laptop or phone.
 
@@ -8,6 +8,7 @@ Made for a 2026 school research project on river pH and dragonfly diversity near
 
 ## Features
 
+- Manual voltage compensation in 0.1 V steps (up to ±2.0 V). It changes pH, is saved on the board and cancels field readiness. Recalibrate after changing it.
 - Live pH, temperature and voltage, interval zoom, gap markers and UTC crosshair.
 - USB Web Serial and a self-contained Wi-Fi dashboard on the ESP32.
 - Three-point calibration with independent polarity confirmation and an operator check before qualifying field data.
@@ -73,7 +74,7 @@ Check for a 4.7 kΩ pull-up between DAT and VCC on the adapter. Add one only if 
 
 Save a report as a backup. Use the [current dashboard](https://austurm.github.io/ph-monitor/) in Chrome or Edge. Refresh an old tab before installing. Choose **Connect → Install firmware**. **Leave “Erase device” unchecked.** Cancel if the installer says all data will be erased.
 
-The four-part installer on the default 4 MB ESP32 layout skips NVS and LittleFS. Confirm v1.6.3 over USB, retrieve the new hotspot password and forget the old network entry if necessary. Never use a merged image for this update. A changed partition layout or an explicit erase can destroy data.
+The four-part installer on the default 4 MB ESP32 layout skips NVS and LittleFS. Confirm v1.6.4 over USB, retrieve the new hotspot password and forget the old network entry if necessary. Never use a merged image for this update. A changed partition layout or an explicit erase can destroy data.
 
 The firmware reads existing calibration keys. It imports the newest 1,440 valid legacy rows into the active log while retaining the original file. Legacy rows are unverified. New 48-byte records include CRC, sequence and qualification metadata. A failed mount only formats an entirely blank known history partition. Partial tails and corrupt complete rows are skipped with a warning. Damaged modern files are copied and verified before replacement. If preservation fails, export volatile data before power loss. Active board clear leaves legacy and recovery files intact. If the board cannot use its storage, the Wi-Fi dashboard warns and **Clear** offers a repair instead. Repair erases all history storage, including legacy and recovery files, and keeps calibration and credentials. A downgrade cannot read the new format or merge intervening observations.
 

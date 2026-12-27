@@ -53,6 +53,7 @@ struct Fake{
  bool fail=false;
  unsigned char buf[64];
  size_t putBytes(const char*,void* src,size_t n){if(fail)return 0;memcpy(buf,src,n);return n;}
+ size_t putInt(const char*,int){return fail?0:4;}
  size_t getBytes(const char*,void* dst,size_t n){memcpy(dst,buf,n);return n;}
 }prefs;
 uint32_t esp_crc32_le(uint32_t crc,const uint8_t *b,size_t n){
@@ -123,6 +124,15 @@ int main(){
  prefs.fail=false;assert(take("v918",2.05,25));
  assert(fabs(toPh(3.05)-4.01)<.0001&&fabs(toPh(2.5)-6.86)<.0001&&fabs(toPh(2.05)-9.18)<.0001);
  curT=15;assert(fabs(toPh(2.05)-9.255655)<.0001);
+  // Compensation: bad values, a stale token and an open calibration are refused.
+ const uint32_t before=calRevision;
+ const char*bad[]={"comp","compx","comp1x","comp21","comp-21"};
+ for(const char*k:bad)assert(!changeCal(k,captureToken()));
+ assert(!changeCal("comp5","1:1"));
+ assert(changeCal("comp-5",captureToken())&&vcomp==-5&&calRevision==before-5&&!checkedAt);
+ prefs.fail=true;assert(!changeCal("comp3",captureToken())&&vcomp==-5);prefs.fail=false;
+ assert(changeCal("comp0",captureToken())&&calRevision==before);
+ assert(take("v686",2.5,25)&&!changeCal("comp1",captureToken())&&isfinite(draftMid));clearDraft();
  curT=-127;assert(!atcActive());
  recordSample();assert(measurement.flags&UNCHECKED);
  assert(!take("verify",2.5,25));

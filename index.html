@@ -96,6 +96,7 @@
 
   .row { display:flex; justify-content:space-between; align-items:center; min-height:36px; font-size:14px; border-bottom:1px solid var(--border); }
   .row:last-child { border-bottom:0; }
+  .comp { display:flex; align-items:center; gap:8px; } .comp button { height:28px; width:32px; padding:0; } #comp { min-width:52px; text-align:center; }
   .row span:first-child { color:var(--text-2); }
   .row span:last-child { font-variant-numeric:tabular-nums; color:var(--text); }
   canvas { width:100%; height:420px; display:block; }
@@ -193,7 +194,7 @@
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
       <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>Keep data by leaving “Erase device” unchecked</small></span></button>
-      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6.3" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6.4" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -218,6 +219,7 @@
     </div>
     <div class="card">
       <div class="row"><span>Probe voltage</span><span id="volt">--</span></div>
+      <div class="row"><span data-tip="Added to the probe voltage, so it also changes pH. Saved on the board. Recalibrate after changing it.">Voltage compensation</span><span class="comp"><button id="compDown" aria-label="Lower voltage by 0.1 V">‹</button><span id="comp" role="status">--</span><button id="compUp" aria-label="Raise voltage by 0.1 V">›</button></span></div>
       <div class="row"><span>Temperature</span><span id="temp">--</span></div>
       <div class="row"><span>Probe compensation</span><span id="atc">--</span></div>
       <div class="row"><span data-tip="Six fresh readings spanning at least 8 seconds within 0.020 V of each other.">Electrical stability</span><span id="stable">—</span></div>
@@ -260,7 +262,7 @@
       <a id="undatedDownload" download="undated-readings.csv">Save undated readings as CSV</a>
     </div>
     <section class="card" id="auditPanel" hidden aria-label="Debug session">
-      <div class="label">Debug session · dashboard 1.6.3</div>
+      <div class="label">Debug session · dashboard 1.6.4</div>
       <div id="auditStats"></div>
       <details open><summary>Recent events · UTC</summary><pre id="auditEvents"></pre></details>
       <div class="tools12">
@@ -513,8 +515,8 @@ const rangeOK = p => Number.isFinite(p) && p>=0 && p<=14;
 const tick=()=>performance.now()+1;
 let clockOffset=null,clockSegment=data.at(-1)?.segment??0;
 const fresh=()=>freshAt>0 && tick()-freshAt<9000;
-const supportsReference=n=>['1.6.1','1.6.2','1.6.3'].includes(n?.firmware);
-const modern=n=>['1.6','1.6.1','1.6.2','1.6.3'].includes(n?.firmware);
+const supportsReference=n=>['1.6.1','1.6.2','1.6.3','1.6.4'].includes(n?.firmware);
+const modern=n=>['1.6','1.6.1','1.6.2','1.6.3','1.6.4'].includes(n?.firmware);
 const validFrame=n=>n && Number.isFinite(n.ph)&&Number.isFinite(n.v)&&n.v>=0&&n.v<=10&&
   (n.temp==null||isTemp(n.temp))&&calOk(n)&&optionalFlag(n.atc)&&optionalFlag(n.storage)&&
   (n.calTemp==null||isTemp(n.calTemp))&&(!n.atc||(isTemp(n.temp)&&isTemp(n.calTemp)))&&
@@ -549,7 +551,7 @@ function stable(){
   return window6.length===6 && window6[5].time-window6[0].time>=8000 &&
     Math.max(...window6.map(r=>r.v))-Math.min(...window6.map(r=>r.v))<=0.02;
 }
-const compatible=n=>['1.4','1.5','1.6','1.6.1','1.6.2','1.6.3'].includes(n?.firmware);
+const compatible=n=>['1.4','1.5','1.6','1.6.1','1.6.2','1.6.3','1.6.4'].includes(n?.firmware);
 function assessment(n){
   if(!n)return 'Unknown';
   if(n.draftMid!=null)return n.draftAcid==null?'Next: pH 4.01':'Next: pH 9.18';
@@ -691,7 +693,7 @@ function captureValidator(which){
     const n=boardState;
     if(initialBoot!==lastBoot||!fresh()||!compatible(n)||!revision||n.token?.split(':')[1]!==revision||
        JSON.stringify([n.draftMid,n.draftAcid])!==draft)throw Error('Calibration changed');
-    if(!['reset','pause'].includes(which)&&(Math.abs(n.v-initialVoltage)>0.02||!stable()||flat()||n.v<0.5||n.v>4.5||
+    if(!/^(reset|pause|comp)/.test(which)&&(Math.abs(n.v-initialVoltage)>0.02||!stable()||flat()||n.v<0.5||n.v>4.5||
        (/^v\d/.test(which)&&n.captureReady===false)||
        (!['verify','acidCheck','baseCheck','v686'].includes(which)&&n.draftMid==null)||(which==='v918'&&n.draftAcid==null)))
       throw Error('Signal changed');
@@ -1047,7 +1049,7 @@ function auditSnapshot(){
   const n=boardState,elapsed=Math.round((tick()-audit.start)/1000);
   const mode=demoTimer?'Demo':DEVICE?'Wi-Fi':port?'USB':requestedUSB?'USB waiting':'Offline';
   const age=t=>t?Math.max(0,Math.round(tick()-t)):null;
-  return {dashboard:'1.6.3',utc:new Date().toISOString(),elapsed,mode,
+  return {dashboard:'1.6.4',utc:new Date().toISOString(),elapsed,mode,
     firmware:compatible(n)?n.firmware:null,fresh:fresh(),ageMs:age(freshAt),
     sample:uint(n?.sample)?n.sample:null,flags:uint(n?.flags)?n.flags:null,
     checked:live&&!demoTimer&&fresh()?!live.reason:null,
@@ -1320,6 +1322,24 @@ $('verify').onclick=async()=>{
   try{validate();await saveCal('verify')}catch{notice('Check changed','Wait for a stable reading.')}
 };
 $('pause').onclick=()=>saveCal('pause');
+// Several clicks become one change, so Wi-Fi asks for the edit key once.
+let compTarget=null,compTimer=0;
+function stepComp(by){
+  if(demoTimer||!fresh())return notice('Compensation unavailable','Connect the board and wait for live data.');
+  if(boardState.comp==null)return notice('Update required','Install firmware v1.6.4 to use voltage compensation.');
+  if(boardState.draftMid!=null)return notice('Calibration in progress','Finish or reset the calibration first, so your captured buffers are not lost.');
+  compTarget=Math.max(-20,Math.min(20,(compTarget??boardState.comp)+by));
+  clearTimeout(compTimer);
+  compTimer=setTimeout(async()=>{
+    const target=compTarget;
+    if(target!==boardState?.comp)await saveCal('comp'+target);
+    if(compTarget===target)compTarget=null;
+    render();
+  },1000);
+  render();
+}
+$('compDown').onclick=()=>stepComp(-1);
+$('compUp').onclick=()=>stepComp(1);
 $('cap686').onclick=()=>capture('v686');
 $('cap400').onclick = () => capture('v400');
 $('cap918').onclick = () => capture('v918');
@@ -1798,6 +1818,8 @@ function render() {
     $('c918').textContent='Pending';
     $('slope').textContent='Previous calibration active';
   }
+  const comp=compTarget??(fresh()?boardState?.comp:null);
+  $('comp').textContent=comp==null?'--':(comp>0?'+':'')+(comp/10).toFixed(1)+' V';
   $('count').textContent=data.length;
   $('coverage').textContent=DEVICE?'Count, extrema and report use minute history. Live overlay retains 1,800 samples.':
     demoTimer?'Simulation only':'Latest USB view · up to 20,000 readings';

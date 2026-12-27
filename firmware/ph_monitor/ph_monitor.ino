@@ -72,6 +72,7 @@ struct Calibration { float points[4]; uint32_t savedAt; uint32_t captured; };
 uint32_t calSavedAt = 0, captured = 0, sampleId = 0;
 float calTemp = NAN;  // Legacy calibration has no recorded reference temperature.
 float curV = NAN, curPh = NAN, curT = NAN;
+int vcomp = 0;                          // manual voltage compensation in 0.1 V steps, included in curV
 uint32_t lastSample = 0, lastLog = 0;
 
 WebServer server(80);
@@ -141,7 +142,8 @@ float readVolts() {
   std::sort(s, s + N);
   uint32_t sum = 0;
   for (int i = 10; i < N - 10; i++) sum += s[i];          // average the middle 21: drops spikes
-  return (sum / 21.0f) / 1000.0f * DIVIDER;
+  // The dashboard rejects voltages outside 0 to 10 V.
+  return fminf(10, fmaxf(0, (sum / 21.0f) / 1000.0f * DIVIDER + vcomp * 0.1f));
 }
 
 // Two straight lines that meet at 6.86: acid side uses the 4 buffer, basic side uses 9.18 once it's captured.
@@ -369,7 +371,7 @@ void recordSample(){
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.6.3\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.6.4\",\"sample\":") + sampleId +
     ",\"device\":\"" + deviceId + "\",\"boot\":" + bootId +
     ",\"acquired\":" + timestamp(measurement.t) +
     ",\"uptime\":" + measurement.uptime + ",\"segment\":" + segment +
@@ -385,7 +387,7 @@ String stateJson() {
     ",\"acidTemp\":" + num(draftAcidTemp,2) +
          ",\"token\":\"" + captureToken() + "\"" +
          ",\"draftMid\":" + num(draftMid,5) + ",\"draftAcid\":" + num(draftAcid,5) +
-         ",\"calMask\":" + captured + ",\"calAt\":" + timestamp(calSavedAt) +
+         ",\"comp\":" + vcomp + ",\"calMask\":" + captured + ",\"calAt\":" + timestamp(calSavedAt) +
          ",\"t\":" + timestamp(nowUnix()) + ",\"ph\":" + num(curPh, 3) + ",\"v\":" + num(curV, 5) +
          ",\"temp\":" + num(curT, 2) + ",\"v686\":" + num(v686, 5) + ",\"v400\":" + num(v400, 5) +
          ",\"v918\":" + num(v918,5) + ",\"calTemp\":" + num(calTemp,2) +
@@ -452,8 +454,9 @@ void loadCal() {
 }
 bool changeCal(String key, String token) {
   const bool buffer=key=="v686" || key=="v400" || key=="v918";
+  const bool comp=!strncmp(key.c_str(),"comp",4);
   if(!preferencesOK || !recentToken(token) ||
-     (key!="reset" && key!="pause" && (!(buffer?settledSample():stableSample()) || unchanged>=16)))return false;
+     (key!="reset" && key!="pause" && !comp && (!(buffer?settledSample():stableSample()) || unchanged>=16)))return false;
   if(key=="acidCheck" || key=="baseCheck"){
     // Gross polarity screen only. The operator must apply their own tighter limits.
     const float target=key=="acidCheck"?BUF4:9.18f;
@@ -471,6 +474,14 @@ bool changeCal(String key, String token) {
     return true;
   }
   if(key=="pause"){referenceAt=0;checkedAt=0;++revision;return true;}
+  if(comp){  // "comp-5" sets -0.5 V. Refused during a calibration, so no captured buffer is lost.
+    char* end;
+    const long next=strtol(key.c_str()+4,&end,10);
+    if(end==key.c_str()+4 || *end || next<-20 || next>20 || isfinite(draftMid) || prefs.putInt("vcomp",next)!=4)return false;
+    calRevision+=next-vcomp;vcomp=next;   // history rows show that the pH basis changed
+    referenceAt=0;checkedAt=0;++revision;windowCount=0;
+    return true;
+  }
   // Keep the working calibration intact until the entire set is saved.
   float a[] = {2.50f, 3.05f, NAN, NAN};
   uint32_t mask = 0;
@@ -506,7 +517,7 @@ bool changeCal(String key, String token) {
     preferencesOK=false;checkedAt=0;return false;
   }
   referenceAt=0;
-  calRevision=esp_crc32_le(0,(const uint8_t*)&next,sizeof next);
+  calRevision=esp_crc32_le(0,(const uint8_t*)&next,sizeof next)+vcomp;
   checkedAt=0;windowCount=0;
   clearDraft();
   calSavedAt = next.savedAt;
@@ -597,6 +608,7 @@ void setup() {
 
   preferencesOK=prefs.begin("ph",false);
   if(preferencesOK)loadCal();
+  vcomp=constrain(prefs.getInt("vcomp",0),-20,20);calRevision+=vcomp;
   hist=(Rec*)calloc(HIST,sizeof(Rec));
   WiFi.mode(WIFI_STA);
   bootId=esp_random();

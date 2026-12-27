@@ -243,7 +243,7 @@ def run(b):
     e=p.evaluate
     e("""async()=>{
       const t=Date.now()-120000;
-      window.frame={firmware:'1.6.3',sample:7,token:'7:4',device:'a'.repeat(16),boot:2,revision:9,segment:0,
+      window.frame={firmware:'1.6.4',sample:7,token:'7:4',device:'a'.repeat(16),boot:2,revision:9,segment:0,
         flags:256,verified:true,uptime:300,acquired:t,check:t-10000,v:2.5,ph:6.86,temp:25,
         calTemp:25,atc:true,v686:2.5,v400:3.05,v918:2.05,t,calAt:t,calMask:7,storage:true};
       window.fetch=async path=>Response.json(path.endsWith('history')?[]:frame);
@@ -262,7 +262,14 @@ def run(b):
       }
     }""")
     assert e('asked')==['Delete all readings?','/api/clear','Repair board storage?','/api/clear?format=1']
-    print('PASS wrong board clock and storage repair')
+    # Three quick clicks send one change. An open calibration blocks it.
+    e("boardState={...boardState,comp:-1};asked=[];for(let i=0;i<3;i++)$('compUp').click()")
+    assert e("$('comp').textContent")=='+0.2 V'
+    p.wait_for_function('asked.length')
+    assert e('asked')==['/api/cal?capture=comp2']
+    e("receive({...frame,sample:9,token:'9:4',comp:2,draftMid:2.5,t:Date.now(),acquired:Date.now()});$('compDown').click()")
+    assert e("document.querySelector('.modal .t').textContent")=='Calibration in progress'
+    print('PASS wrong board clock, storage repair and voltage compensation')
     p.close()
     c=b.new_context()
     p=page(c)
