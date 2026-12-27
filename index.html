@@ -194,7 +194,7 @@
       <button role="menuitem" id="pickUsb"><span data-icon="usb"></span><span><b>USB cable</b><small>ESP32 plugged into this computer</small></span></button>
       <button role="menuitem" id="pickWifi"><span data-icon="wifi"></span><span><b>WiFi</b><small>ESP32 on the same network</small></span></button>
       <button role="menuitem" id="pickFlash"><span data-icon="chip"></span><span><b>Install firmware</b><small>Keep data by leaving “Erase device” unchecked</small></span></button>
-      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6.4" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
+      <esp-web-install-button id="flasher" manifest="firmware/manifest.json?v=1.6.5" hidden><button slot="activate" id="flashGo"></button></esp-web-install-button>
     </div>
   </div>
   <a class="gh" href="https://github.com/Austurm/ph-monitor" target="_blank" rel="noopener" data-tip="Source on GitHub" aria-label="Source on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="ghtxt">GitHub</span></a>
@@ -207,7 +207,7 @@
       <div class="big none" id="ph">N/A</div>
       <div class="status" id="status" aria-live="polite">Waiting for data</div>
       <div id="quality"></div>
-      <div id="conTools"><button id="setClock" hidden>Correct clock</button><button id="getKey" hidden>Wi-Fi edit key</button><button id="disconnect" hidden>Disconnect USB</button><button id="retry" hidden>Reconnect</button><button id="password" hidden>Show Wi-Fi password</button></div>
+      <div id="conTools"><button id="setClock" hidden>Correct clock</button><button id="disconnect" hidden>Disconnect USB</button><button id="retry" hidden>Reconnect</button><button id="password" hidden>Show Wi-Fi password</button></div>
       <div id="syncNote" role="status"></div><div id="health" role="status"></div>
       <div class="tools12"><button id="verify" hidden>Confirm field readiness</button>
         <button id="pause" hidden>Pause qualification</button>
@@ -262,7 +262,7 @@
       <a id="undatedDownload" download="undated-readings.csv">Save undated readings as CSV</a>
     </div>
     <section class="card" id="auditPanel" hidden aria-label="Debug session">
-      <div class="label">Debug session · dashboard 1.6.4</div>
+      <div class="label">Debug session · dashboard 1.6.5</div>
       <div id="auditStats"></div>
       <details open><summary>Recent events · UTC</summary><pre id="auditEvents"></pre></details>
       <div class="tools12">
@@ -515,8 +515,8 @@ const rangeOK = p => Number.isFinite(p) && p>=0 && p<=14;
 const tick=()=>performance.now()+1;
 let clockOffset=null,clockSegment=data.at(-1)?.segment??0;
 const fresh=()=>freshAt>0 && tick()-freshAt<9000;
-const supportsReference=n=>['1.6.1','1.6.2','1.6.3','1.6.4'].includes(n?.firmware);
-const modern=n=>['1.6','1.6.1','1.6.2','1.6.3','1.6.4'].includes(n?.firmware);
+const supportsReference=n=>['1.6.1','1.6.2','1.6.3','1.6.4','1.6.5'].includes(n?.firmware);
+const modern=n=>['1.6','1.6.1','1.6.2','1.6.3','1.6.4','1.6.5'].includes(n?.firmware);
 const validFrame=n=>n && Number.isFinite(n.ph)&&Number.isFinite(n.v)&&n.v>=0&&n.v<=10&&
   (n.temp==null||isTemp(n.temp))&&calOk(n)&&optionalFlag(n.atc)&&optionalFlag(n.storage)&&
   (n.calTemp==null||isTemp(n.calTemp))&&(!n.atc||(isTemp(n.temp)&&isTemp(n.calTemp)))&&
@@ -551,7 +551,7 @@ function stable(){
   return window6.length===6 && window6[5].time-window6[0].time>=8000 &&
     Math.max(...window6.map(r=>r.v))-Math.min(...window6.map(r=>r.v))<=0.02;
 }
-const compatible=n=>['1.4','1.5','1.6','1.6.1','1.6.2','1.6.3','1.6.4'].includes(n?.firmware);
+const compatible=n=>['1.4','1.5','1.6','1.6.1','1.6.2','1.6.3','1.6.4','1.6.5'].includes(n?.firmware);
 function assessment(n){
   if(!n)return 'Unknown';
   if(n.draftMid!=null)return n.draftAcid==null?'Next: pH 4.01':'Next: pH 9.18';
@@ -663,7 +663,7 @@ function showDialog({ title, text = [], ok = 'OK', cancel = null, danger = false
     bg.querySelector('.ok').textContent = ok;
     if (cancel) bg.querySelector('.cancel').textContent = cancel;
     const field = bg.querySelector('.field');
-    if (field) { if(input.secret)field.type="password"; field.placeholder = input.placeholder || ''; field.value = input.value || ''; field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); close(true); } }; }
+    if (field) { field.placeholder = input.placeholder || ''; field.value = input.value || ''; field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); close(true); } }; }
     const last = document.activeElement;
     const close = v => { bg.remove(); document.removeEventListener('keydown', key, true); if (last && last.focus) last.focus(); resolve(v && field ? field.value.trim() : v); };
     const key = e => {
@@ -701,14 +701,11 @@ function captureValidator(which){
   };
 }
 async function edit(path,validate=null){
-  const generation=wifiEpoch;
   if(!compatible(boardState))throw Error('Install firmware 1.6 first');
-  const key=await showDialog({title:'Authorize Wi-Fi edit',text:['Get the Wi-Fi edit key over USB first. Only use it on a trusted network.'],input:{secret:true,placeholder:'16-character key'},cancel:'Cancel',ok:'Confirm'});
-  if(!key)return false;
-  if(!DEVICE||generation!==wifiEpoch)return false;
+  if(!DEVICE)return false;
   if(validate)path+='&token='+encodeURIComponent(validate());
   if(path==='/api/time?correct=1')path+='&t='+Date.now();
-  await api(path,{method:'POST',headers:{'X-Monitor-Key':key.toLowerCase()}});
+  await api(path,{method:'POST',headers:{'X-Monitor':'1'}});
   return true;
 }
 async function api(path, opts = {}) {
@@ -856,9 +853,8 @@ function handleLine(line) {
     if(port&&!DEVICE&&fresh()&&credentialRequest&&tick()<credentialRequest.until&&
        line.startsWith(credentialRequest.prefix)){
       const value=line.slice(credentialRequest.prefix.length);
-      const ap=credentialRequest.prefix==='APKEY=';
       credentialRequest=null;
-      if(/^[0-9a-f]{16}$/.test(value))showCredential(value,ap);
+      if(/^[0-9a-f]{16}$/.test(value))showCredential(value);
       else notice('Credential unavailable','Check device storage.');
     }
     return;
@@ -1006,27 +1002,26 @@ function wifiQR(canvas,password){
   const g=canvas.getContext('2d');g.fillStyle='white';g.fillRect(0,0,259,259);
   g.fillStyle='black';m.forEach((row,y)=>row.forEach((v,x)=>{if(v)g.fillRect(28+x*7,28+y*7,7,7)}));
 }
-function showCredential(value,ap){
+function showCredential(value){
   if(!port||DEVICE)return;
   closeCredential();
   const box=document.createElement('div');box.className='modal-bg';box.id='credential';
   box.innerHTML='<div class="modal" role="dialog" aria-modal="true"><h3></h3><code></code><canvas hidden></canvas><div class="actions"><button>Copy</button><button>QR code</button><button>Close</button></div></div>';
-  box.querySelector('h3').textContent=ap?'pH-Monitor Wi-Fi password':'Wi-Fi edit key';
+  box.querySelector('h3').textContent='pH-Monitor Wi-Fi password';
   box.querySelector('code').textContent=value;
   const [copy,qr,close]=box.querySelectorAll('button');
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(value);copy.textContent='Copied'}catch{copy.textContent='Select text manually'}};
-  qr.hidden=!ap;qr.onclick=()=>{const c=box.querySelector('canvas');c.hidden=!c.hidden;if(!c.hidden)wifiQR(c,value)};
+  qr.onclick=()=>{const c=box.querySelector('canvas');c.hidden=!c.hidden;if(!c.hidden)wifiQR(c,value)};
   close.onclick=closeCredential;box.onkeydown=e=>{if(e.key==='Escape')closeCredential()};
   if(demoTimer)box.dataset.demoReport='';
   document.body.append(box);close.focus();setTimeout(()=>box.remove(),60000);
 }
-async function requestCredential(ap){
+async function requestCredential(){
   if(!port||DEVICE||!fresh())return;
-  credentialRequest={prefix:ap?'APKEY=':'KEY=',until:tick()+5000};
-  try{await sendUsb(ap?'APKEY':'EDITKEY')}catch{closeCredential();notice('Reconnect USB')}
+  credentialRequest={prefix:'APKEY=',until:tick()+5000};
+  try{await sendUsb('APKEY')}catch{closeCredential();notice('Reconnect USB')}
 }
-$('password').onclick=()=>requestCredential(true);
-$('getKey').onclick=()=>requestCredential(false);
+$('password').onclick=requestCredential;
 $('setClock').onclick=async()=>{
   const epoch=wifiEpoch,run=usbRun;
   if(!await showDialog({title:'Correct board clock?',text:['Board: '+timeLabel(boardState?.t),'Browser: '+timeLabel(Date.now()),'This changes future timestamps. Earlier dated readings stay unchanged.'],ok:'Correct clock',cancel:'Cancel'}))return;
@@ -1034,7 +1029,7 @@ $('setClock').onclick=async()=>{
   try{
     if(DEVICE){if(await edit('/api/time?correct=1'))await pollNow()}
     else await sendUsb('SETTIME='+Date.now());
-  }catch{notice('Clock update failed','Check the connection and edit key.')}
+  }catch{notice('Clock update failed','Check the connection.')}
 };
 // Collect only fixed event labels and numeric counters. Never retain a packet or error string.
 let audit=null,auditTimer;
@@ -1049,7 +1044,7 @@ function auditSnapshot(){
   const n=boardState,elapsed=Math.round((tick()-audit.start)/1000);
   const mode=demoTimer?'Demo':DEVICE?'Wi-Fi':port?'USB':requestedUSB?'USB waiting':'Offline';
   const age=t=>t?Math.max(0,Math.round(tick()-t)):null;
-  return {dashboard:'1.6.4',utc:new Date().toISOString(),elapsed,mode,
+  return {dashboard:'1.6.5',utc:new Date().toISOString(),elapsed,mode,
     firmware:compatible(n)?n.firmware:null,fresh:fresh(),ageMs:age(freshAt),
     sample:uint(n?.sample)?n.sample:null,flags:uint(n?.flags)?n.flags:null,
     checked:live&&!demoTimer&&fresh()?!live.reason:null,
@@ -1106,7 +1101,6 @@ window.addEventListener('beforeunload',e=>{
 });
 function usbControls(){
   $('setClock').hidden=!compatible(boardState);
-  $('getKey').hidden=!port||DEVICE||!fresh()||!compatible(boardState);
   $('password').hidden=!port||DEVICE||!fresh()||!modern(boardState);
   $('verify').hidden=!fresh()||!modern(boardState)||boardState.verified;
   $('pause').hidden=!fresh()||!modern(boardState)||!boardState.verified;
@@ -1292,7 +1286,7 @@ async function saveCal(which) {
         await sendUsb('CAPTURE='+which+','+validate());
         // The board will send the resulting calibration and pH with MON=.
       }
-    } catch { notice('Calibration not confirmed', 'Wait for stable readings and retry. Check the edit key, clock and buffer order.'); }
+    } catch { notice('Calibration not confirmed', 'Wait for stable readings and retry. Check the clock and buffer order.'); }
     return;
   }
   if (which === 'reset') {
@@ -1322,7 +1316,7 @@ $('verify').onclick=async()=>{
   try{validate();await saveCal('verify')}catch{notice('Check changed','Wait for a stable reading.')}
 };
 $('pause').onclick=()=>saveCal('pause');
-// Several clicks become one change, so Wi-Fi asks for the edit key once.
+// Several clicks become one change, because each one restarts settling.
 let compTarget=null,compTimer=0;
 function stepComp(by){
   if(demoTimer||!fresh())return notice('Compensation unavailable','Connect the board and wait for live data.');

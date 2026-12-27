@@ -62,7 +62,7 @@ def run(b):
     }""")
     p.wait_for_function('data.length===1&&!unsaved.length', timeout=4000)
     assert e("fresh()&&rejectedCount===1&&commands.length===0")
-    e("requestCredential(true)")
+    e("requestCredential()")
     e("handleLine('APKEY='+'b'.repeat(16))")
     assert e("commands[0]==='APKEY'&&!$('log').innerText.includes('b'.repeat(16))")
     p.locator('#credential button').nth(1).click()
@@ -243,17 +243,17 @@ def run(b):
     e=p.evaluate
     e("""async()=>{
       const t=Date.now()-120000;
-      window.frame={firmware:'1.6.4',sample:7,token:'7:4',device:'a'.repeat(16),boot:2,revision:9,segment:0,
+      window.frame={firmware:'1.6.5',sample:7,token:'7:4',device:'a'.repeat(16),boot:2,revision:9,segment:0,
         flags:256,verified:true,uptime:300,acquired:t,check:t-10000,v:2.5,ph:6.86,temp:25,
         calTemp:25,atc:true,v686:2.5,v400:3.05,v918:2.05,t,calAt:t,calMask:7,storage:true};
-      window.fetch=async path=>Response.json(path.endsWith('history')?[]:frame);
+      window.fetch=async (path,o)=>{if(o?.method)window.posted=[path,o.headers['X-Monitor'],!!document.querySelector('.modal')];return Response.json(path.endsWith('history')?[]:frame)};
       await initDevice();wifiTimers.forEach(clearInterval);
     }""")
     assert e("!fresh()&&!$('setClock').hidden&&!!$('clockWarning').textContent")
     e("receive({...frame,sample:8,token:'8:4',t:Date.now(),acquired:Date.now()})")
     assert e("fresh()&&!$('clockWarning').textContent")
     e("""async()=>{
-      window.asked=[];edit=async path=>{asked.push(path);return true};
+      await edit('/api/clear');window.asked=[];edit=async path=>{asked.push(path);return true};
       for(const storage of [true,false]){
         boardState={...boardState,storage};
         const done=$('btnClear').onclick();
@@ -269,6 +269,7 @@ def run(b):
     assert e('asked')==['/api/cal?capture=comp2']
     e("receive({...frame,sample:9,token:'9:4',comp:2,draftMid:2.5,t:Date.now(),acquired:Date.now()});$('compDown').click()")
     assert e("document.querySelector('.modal .t').textContent")=='Calibration in progress'
+    assert e('posted')==['/api/clear','1',False]
     print('PASS wrong board clock, storage repair and voltage compensation')
     p.close()
     c=b.new_context()

@@ -76,7 +76,6 @@ int vcomp = 0;                          // manual voltage compensation in 0.1 V 
 uint32_t lastSample = 0, lastLog = 0;
 
 WebServer server(80);
-String editKey;
 float draftMid = NAN, draftAcid = NAN, draftTemp = NAN;
 uint32_t referenceAt=0;
 bool referenceReady(){
@@ -120,8 +119,9 @@ void clearDraft() {
   ++revision;
   draftMid = draftAcid = draftTemp = draftAcidTemp = NAN;
 }
+// Anyone on the network may edit. Browsers stop other websites from sending this header to the board.
 bool authorizeEdit() {
-  if (editKey.length() == 16 && server.header("X-Monitor-Key") == editKey) return true;
+  if (server.header("X-Monitor") == "1") return true;
   server.send(403, "application/json", "{}");
   return false;
 }
@@ -371,7 +371,7 @@ void recordSample(){
 String num(float x, int dp) { return !isfinite(x) ? String("null") : String(x, dp); }
 
 String stateJson() {
-  return String("{\"firmware\":\"1.6.4\",\"sample\":") + sampleId +
+  return String("{\"firmware\":\"1.6.5\",\"sample\":") + sampleId +
     ",\"device\":\"" + deviceId + "\",\"boot\":" + bootId +
     ",\"acquired\":" + timestamp(measurement.t) +
     ",\"uptime\":" + measurement.uptime + ",\"segment\":" + segment +
@@ -553,13 +553,10 @@ void readSerial() {
     char c = Serial.read();
     if (c != '\n') { if (line.length() < 64) line += c; continue; }
     line.trim();
-    if(line=="EDITKEY")Serial.println("KEY="+editKey);
     if(line=="APKEY")Serial.println("APKEY="+hotspotPass);
     if(line=="RESET_AP_PASSWORD_CONFIRM"){
-      // Replaces the hotspot password and the WiFi edit key.
-      const String key=secret(),pass=secret();
-      if(prefs.putString("wifiEdit",key)==16)editKey=key;
-      if(editKey==key && prefs.putString("ap16",pass)==16){
+      const String pass=secret();
+      if(prefs.putString("ap16",pass)==16){
         hotspotPass=pass;
         WiFi.softAPdisconnect(true);
         WiFi.softAP(AP_SSID,hotspotPass.c_str());
@@ -633,12 +630,7 @@ void setup() {
   }
   if(hotspotPass.length()==16 && preferencesOK)WiFi.softAP(AP_SSID,hotspotPass.c_str());
   revision=esp_random();
-  editKey=prefs.getString("wifiEdit","");
-  if (editKey.length() != 16) {
-    const String key = secret();
-    if (prefs.putString("wifiEdit", key) == 16) editKey = key;
-  }
-  const char* headers[] = {"X-Monitor-Key"};
+  const char* headers[] = {"X-Monitor"};
   server.collectHeaders(headers, 1);
   Serial.println("Hotspot pH-Monitor. Request credentials over USB.");
   if (strcmp(WIFI_SSID, "YOUR_WIFI_NAME") != 0) {
